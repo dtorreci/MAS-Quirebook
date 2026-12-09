@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestScrubSecrets(t *testing.T) {
@@ -146,6 +147,32 @@ func TestParseAgySessionAndDrift(t *testing.T) {
 	}
 	if ps.FmtUnknownCount != 1 || ps.FmtUnknownTypes[0] != "FUTURE_AGY_EVENT" {
 		t.Fatalf("expected schema drift detection for FUTURE_AGY_EVENT, got count=%d types=%v", ps.FmtUnknownCount, ps.FmtUnknownTypes)
+	}
+}
+
+func TestParseCodexAndCursorInPlugin(t *testing.T) {
+	codexJSONL := `{"timestamp":"2026-12-09T10:00:00Z","type":"session_meta","payload":{"id":"codex-01","cwd":"/home/dev/solutions/demo","model":"gpt-5.2-codex","git":{"branch":"main"}}}
+{"timestamp":"2026-12-09T10:00:02Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Add Codex support"}]}}
+{"timestamp":"2026-12-09T10:00:04Z","type":"response_item","payload":{"type":"function_call","name":"apply_patch","arguments":"*** Begin Patch\n*** Update File: main.go\n*** End Patch"}}
+{"timestamp":"2026-12-09T10:00:05Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":20000,"cached_input_tokens":15000,"output_tokens":500}}}}
+`
+	cps, err := ParseCodexSessionReader(strings.NewReader(codexJSONL), "fb", defaultHandoffAt)
+	if err != nil {
+		t.Fatalf("ParseCodexSessionReader failed: %v", err)
+	}
+	if cps.Provider != "codex" || cps.SessionID != "codex-01" || cps.ContextTokens != 20000 || len(cps.FilesEdited) != 1 {
+		t.Fatalf("unexpected codex parse: %+v", cps)
+	}
+
+	cursorJSONL := `{"role":"user","message":{"content":[{"type":"text","text":"Add Cursor support"}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"Editing file"},{"type":"tool_use","name":"StrReplace","input":{"path":"app.ts"}}]}}
+`
+	cur, err := ParseCursorSessionReader(strings.NewReader(cursorJSONL), "cur-01", "Users-dev-projects-demo", time.Now(), defaultHandoffAt)
+	if err != nil {
+		t.Fatalf("ParseCursorSessionReader failed: %v", err)
+	}
+	if cur.Provider != "cursor" || cur.ProjectName != "demo" || len(cur.FilesEdited) != 1 || cur.FilesEdited[0] != "app.ts" {
+		t.Fatalf("unexpected cursor parse: %+v", cur)
 	}
 }
 

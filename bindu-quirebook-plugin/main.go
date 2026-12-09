@@ -121,6 +121,8 @@ var modelPrices = map[string]ModelPrice{
 	"haiku":        {InputPerM: 0.8, OutputPerM: 4.0, ReadPerM: 0.08, WritePerM: 1.0},
 	"gemini-flash": {InputPerM: 0.3, OutputPerM: 2.5, ReadPerM: 0.075, WritePerM: 0.375},
 	"gemini-pro":   {InputPerM: 1.25, OutputPerM: 10.0, ReadPerM: 0.3125, WritePerM: 1.5625},
+	"codex":        {InputPerM: 1.25, OutputPerM: 10.0, ReadPerM: 0.125, WritePerM: 1.25},
+	"o-series":     {InputPerM: 2.0, OutputPerM: 8.0, ReadPerM: 0.5, WritePerM: 2.0},
 	"default":      {InputPerM: 3.0, OutputPerM: 15.0, ReadPerM: 0.3, WritePerM: 3.75},
 }
 
@@ -204,11 +206,22 @@ func (p *QuirebookPlugin) OnTrigger(ctx *sdk.Context, trigger sdk.Trigger) ([]sd
 	if agyDir == "" && home != "" {
 		agyDir = filepath.Join(home, ".gemini", "antigravity-cli", "brain")
 	}
+	codexDir := strings.TrimSpace(os.Getenv("QUIREBOOK_CODEX_DIR"))
+	if codexDir == "" {
+		codexDir = strings.TrimSpace(os.Getenv("CODEX_HOME"))
+	}
+	if codexDir == "" && home != "" {
+		codexDir = filepath.Join(home, ".codex")
+	}
+	cursorDir := strings.TrimSpace(os.Getenv("QUIREBOOK_CURSOR_DIR"))
+	if cursorDir == "" && home != "" {
+		cursorDir = filepath.Join(home, ".cursor")
+	}
 	solutionsDir := strings.TrimSpace(os.Getenv("QUIREBOOK_SOLUTIONS_DIR"))
 	if solutionsDir == "" && home != "" {
 		solutionsDir = filepath.Join(home, "solutions")
 	}
-	return p.runScan(defaultMachineID(), defaultAuthorID(), claudeDir, agyDir, solutionsDir, defaultHandoffAt)
+	return p.runScan(defaultMachineID(), defaultAuthorID(), claudeDir, agyDir, codexDir, cursorDir, solutionsDir, defaultHandoffAt)
 }
 
 func (p *QuirebookPlugin) OnEvent(ctx *sdk.Context, event sdk.Event) ([]sdk.Message, error) {
@@ -240,6 +253,17 @@ func (p *QuirebookPlugin) handleScanRequest(pl map[string]any) ([]sdk.Message, e
 	if agyDir == "" && home != "" {
 		agyDir = filepath.Join(home, ".gemini", "antigravity-cli", "brain")
 	}
+	codexDir := strings.TrimSpace(strField(pl, "codex_dir"))
+	if codexDir == "" {
+		codexDir = strings.TrimSpace(os.Getenv("CODEX_HOME"))
+	}
+	if codexDir == "" && home != "" {
+		codexDir = filepath.Join(home, ".codex")
+	}
+	cursorDir := strings.TrimSpace(strField(pl, "cursor_dir"))
+	if cursorDir == "" && home != "" {
+		cursorDir = filepath.Join(home, ".cursor")
+	}
 	solutionsDir := strings.TrimSpace(strField(pl, "solutions_dir"))
 	if solutionsDir == "" && home != "" {
 		solutionsDir = filepath.Join(home, "solutions")
@@ -248,10 +272,10 @@ func (p *QuirebookPlugin) handleScanRequest(pl map[string]any) ([]sdk.Message, e
 	if threshold < 10000 {
 		threshold = defaultHandoffAt
 	}
-	return p.runScan(machineID, authorID, claudeDir, agyDir, solutionsDir, threshold)
+	return p.runScan(machineID, authorID, claudeDir, agyDir, codexDir, cursorDir, solutionsDir, threshold)
 }
 
-func (p *QuirebookPlugin) runScan(machineID, authorID, claudeDir, agyDir, solutionsDir string, handoffAt int) ([]sdk.Message, error) {
+func (p *QuirebookPlugin) runScan(machineID, authorID, claudeDir, agyDir, codexDir, cursorDir, solutionsDir string, handoffAt int) ([]sdk.Message, error) {
 	var out []sdk.Message
 
 	// 1. Audit fixed-context files across solutions_dir repositories
@@ -323,6 +347,67 @@ func (p *QuirebookPlugin) runScan(machineID, authorID, claudeDir, agyDir, soluti
 				}
 				isLive := time.Since(st.ModTime()) < 5*time.Minute
 				out = append(out, sessionDeltaMessage(parsed, machineID, authorID, isLive))
+			}
+		}
+	}
+
+	// 4. Scan OpenAI Codex CLI sessions (~/.codex/sessions/**/rollout-*.jsonl and archived_sessions/)
+	if codexDir != "" {
+		for _, sub := range []string{"sessions", "archived_sessions"} {
+			walkRoot := filepath.Join(codexDir, sub)
+			_ = filepath.WalkDir(walkRoot, func(path string, d os.DirEntry, err error) error {
+				if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
+					return nil
+				}
+				st, statErr := d.Info()
+				if statErr != nil {
+					return nil
+				}
+				fallbackSID := strings.TrimSuffix(d.Name(), ".jsonl")
+				parsed, parseErr := ParseCodexSessionFile(path, fallbackSID, handoffAt)
+				if parseErr != nil {
+					return nil
+				}
+				if parsed.NPrompts == 0 && parsed.NAssistant == 0 && parsed.FmtBrokenCount == 0 && parsed.FmtUnknownCount == 0 {
+					return nil
+				}
+				isLive := sub == "sessions" && time.Since(st.ModTime()) < 5*time.Minute
+				out = append(out, sessionDeltaMessage(parsed, machineID, authorID, isLive))
+				return nil
+			})
+		}
+	}
+
+	// 5. Scan Cursor agent transcripts (~/.cursor/projects/<slug>/agent-transcripts/<id>/<id>.jsonl)
+	if cursorDir != "" {
+		cursorProjects := filepath.Join(cursorDir, "projects")
+		if entries, err := os.ReadDir(cursorProjects); err == nil {
+			for _, entry := range entries {
+				if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+					continue
+				}
+				projSlug := entry.Name()
+				transcriptsRoot := filepath.Join(cursorProjects, projSlug, "agent-transcripts")
+				_ = filepath.WalkDir(transcriptsRoot, func(path string, d os.DirEntry, walkErr error) error {
+					if walkErr != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
+						return nil
+					}
+					st, statErr := d.Info()
+					if statErr != nil {
+						return nil
+					}
+					sid := strings.TrimSuffix(d.Name(), ".jsonl")
+					parsed, parseErr := ParseCursorSessionFile(path, sid, projSlug, st.ModTime(), handoffAt)
+					if parseErr != nil {
+						return nil
+					}
+					if parsed.NPrompts == 0 && parsed.NAssistant == 0 && parsed.FmtBrokenCount == 0 && parsed.FmtUnknownCount == 0 {
+						return nil
+					}
+					isLive := time.Since(st.ModTime()) < 5*time.Minute
+					out = append(out, sessionDeltaMessage(parsed, machineID, authorID, isLive))
+					return nil
+				})
 			}
 		}
 	}
@@ -861,6 +946,10 @@ func lookupPrice(model string) ModelPrice {
 		return modelPrices["gemini-flash"]
 	case strings.Contains(low, "gemini") || strings.Contains(low, "neon") || strings.Contains(low, "hydrogen"):
 		return modelPrices["gemini-pro"]
+	case strings.Contains(low, "codex") || strings.Contains(low, "gpt-5") || strings.Contains(low, "gpt-4"):
+		return modelPrices["codex"]
+	case strings.HasPrefix(low, "o1") || strings.HasPrefix(low, "o3") || strings.HasPrefix(low, "o4"):
+		return modelPrices["o-series"]
 	default:
 		return modelPrices["default"]
 	}
@@ -906,11 +995,31 @@ func AuditSolutionsDir(rootDir string) ([]map[string]any, error) {
 				foundFiles = append(foundFiles, cf)
 			}
 		}
-		// Check nested .claude/CLAUDE.md as well
+		// Check nested .claude/CLAUDE.md and Cursor rules as well
 		nestedClaude := filepath.Join(projPath, ".claude", "CLAUDE.md")
 		if st, err := os.Stat(nestedClaude); err == nil && !st.IsDir() {
 			totalBytes += int(st.Size())
 			foundFiles = append(foundFiles, ".claude/CLAUDE.md")
+		}
+		cursorRules := filepath.Join(projPath, ".cursorrules")
+		if st, err := os.Stat(cursorRules); err == nil && !st.IsDir() {
+			totalBytes += int(st.Size())
+			foundFiles = append(foundFiles, ".cursorrules")
+		}
+		cursorRulesDir := filepath.Join(projPath, ".cursor", "rules")
+		if ruleEntries, err := os.ReadDir(cursorRulesDir); err == nil {
+			for _, re := range ruleEntries {
+				if re.IsDir() {
+					continue
+				}
+				name := re.Name()
+				if strings.HasSuffix(name, ".mdc") || strings.HasSuffix(name, ".md") {
+					if st, err := re.Info(); err == nil {
+						totalBytes += int(st.Size())
+						foundFiles = append(foundFiles, ".cursor/rules/"+name)
+					}
+				}
+			}
 		}
 
 		estTokens := int(float64(totalBytes) / charsPerToken)

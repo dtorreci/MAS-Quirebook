@@ -13,7 +13,7 @@
         },
         "labels": {
           "updated_at": "Last Seen (UTC)",
-          "provider": "Agent Provider (antigravity / claude_code)",
+          "provider": "Agent Provider (antigravity / claude_code / codex / cursor)",
           "project_name": "Project (inferred repo)",
           "title": "Session Title (1st prompt or custom)",
           "status": "Status (in_progress / blocked / completed)",

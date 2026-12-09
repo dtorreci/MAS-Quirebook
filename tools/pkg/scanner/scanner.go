@@ -101,6 +101,29 @@ var (
 	agyEditTools = map[string]bool{
 		"write_file": true, "edit_file": true,
 	}
+
+	codexKnownRecordTypes = map[string]bool{
+		"session_meta": true, "turn_context": true, "response_item": true,
+		"event_msg": true, "compacted": true, "state": true,
+	}
+	codexEditTools = map[string]bool{
+		"apply_patch": true, "write_file": true, "edit_file": true,
+		"create_file": true, "replace_file": true,
+	}
+	codexPatchFileRe = regexp.MustCompile(`(?m)^\*\*\* (?:Update|Add|Delete) File:\s*(.+)$`)
+
+	cursorKnownRoles = map[string]bool{
+		"user": true, "assistant": true, "system": true, "tool": true,
+	}
+	cursorKnownTypes = map[string]bool{
+		"user": true, "assistant": true, "system": true, "result": true,
+		"tool_call": true, "tool_result": true, "thinking": true,
+	}
+	cursorEditTools = map[string]bool{
+		"Write": true, "StrReplace": true, "Edit": true, "MultiEdit": true,
+		"Delete": true, "ApplyPatch": true, "EditNotebook": true, "NotebookEdit": true,
+		"edit_file": true, "write_file": true, "search_replace": true,
+	}
 )
 
 // ModelPrice holds USD per 1M tokens for counterfactual handoff pricing.
@@ -117,6 +140,8 @@ var modelPrices = map[string]ModelPrice{
 	"haiku":        {InputPerM: 0.8, OutputPerM: 4.0, ReadPerM: 0.08, WritePerM: 1.0},
 	"gemini-flash": {InputPerM: 0.3, OutputPerM: 2.5, ReadPerM: 0.075, WritePerM: 0.375},
 	"gemini-pro":   {InputPerM: 1.25, OutputPerM: 10.0, ReadPerM: 0.3125, WritePerM: 1.5625},
+	"codex":        {InputPerM: 1.25, OutputPerM: 10.0, ReadPerM: 0.125, WritePerM: 1.25},
+	"o-series":     {InputPerM: 2.0, OutputPerM: 8.0, ReadPerM: 0.5, WritePerM: 2.0},
 	"default":      {InputPerM: 3.0, OutputPerM: 15.0, ReadPerM: 0.3, WritePerM: 3.75},
 }
 
@@ -177,6 +202,8 @@ type HandoffSimulation struct {
 type ScanOptions struct {
 	ClaudeDir        string
 	AgyDir           string
+	CodexDir         string
+	CursorDir        string
 	ProjectsDir      string
 	MachineID        string
 	HandoffThreshold int
@@ -199,6 +226,8 @@ type ScanSummary struct {
 	TotalSessions    int
 	ClaudeSessions   int
 	AgySessions      int
+	CodexSessions    int
+	CursorSessions   int
 	ProjectsAudited  int
 	TotalCostUSD     float64
 	TotalSavingsUSD  float64
@@ -336,6 +365,96 @@ func ScanWorkstation(opts ScanOptions) (*IngestBatch, ScanSummary, error) {
 				if parsed.FmtUnknownCount > 0 || parsed.FmtBrokenCount > 0 {
 					summary.FormatDriftCount++
 				}
+			}
+		}
+	}
+
+	// 4. Scan OpenAI Codex CLI sessions ($CODEX_HOME/sessions/**/rollout-*.jsonl and archived_sessions/)
+	if strings.TrimSpace(opts.CodexDir) != "" {
+		for _, sub := range []string{"sessions", "archived_sessions"} {
+			walkRoot := filepath.Join(opts.CodexDir, sub)
+			_ = filepath.WalkDir(walkRoot, func(path string, d os.DirEntry, err error) error {
+				if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
+					return nil
+				}
+				st, statErr := d.Info()
+				if statErr != nil {
+					return nil
+				}
+				if !opts.Since.IsZero() && st.ModTime().Before(opts.Since) {
+					return nil
+				}
+				fallbackSID := strings.TrimSuffix(d.Name(), ".jsonl")
+				parsed, parseErr := ParseCodexSessionFile(path, fallbackSID, threshold)
+				if parseErr != nil {
+					return nil
+				}
+				if parsed.NPrompts == 0 && parsed.NAssistant == 0 && parsed.FmtBrokenCount == 0 && parsed.FmtUnknownCount == 0 {
+					return nil
+				}
+				parsed.IsLive = sub == "sessions" && time.Since(st.ModTime()) < 5*time.Minute
+				if opts.PrivacyStrict {
+					parsed.ApplyStrictPrivacy()
+				}
+				batch.Sessions = append(batch.Sessions, parsed.ToDeltaFields(machineID, ""))
+				summary.TotalSessions++
+				summary.CodexSessions++
+				summary.TotalCostUSD += parsed.CostUSD
+				summary.TotalSavingsUSD += parsed.EstimatedSavingsUSD
+				summary.TotalRedactions += parsed.RedactionsCount
+				if parsed.FmtUnknownCount > 0 || parsed.FmtBrokenCount > 0 {
+					summary.FormatDriftCount++
+				}
+				return nil
+			})
+		}
+	}
+
+	// 5. Scan Cursor agent transcripts (~/.cursor/projects/<slug>/agent-transcripts/<id>/<id>.jsonl)
+	if strings.TrimSpace(opts.CursorDir) != "" {
+		cursorProjects := filepath.Join(opts.CursorDir, "projects")
+		entries, err := os.ReadDir(cursorProjects)
+		if err == nil {
+			for _, entry := range entries {
+				if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+					continue
+				}
+				projSlug := entry.Name()
+				transcriptsRoot := filepath.Join(cursorProjects, projSlug, "agent-transcripts")
+				_ = filepath.WalkDir(transcriptsRoot, func(path string, d os.DirEntry, walkErr error) error {
+					if walkErr != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
+						return nil
+					}
+					st, statErr := d.Info()
+					if statErr != nil {
+						return nil
+					}
+					if !opts.Since.IsZero() && st.ModTime().Before(opts.Since) {
+						return nil
+					}
+					sid := strings.TrimSuffix(d.Name(), ".jsonl")
+					parsed, parseErr := ParseCursorSessionFile(path, sid, projSlug, st.ModTime(), threshold)
+					if parseErr != nil {
+						return nil
+					}
+					if parsed.NPrompts == 0 && parsed.NAssistant == 0 && parsed.FmtBrokenCount == 0 && parsed.FmtUnknownCount == 0 {
+						return nil
+					}
+					parsed.IsLive = time.Since(st.ModTime()) < 5*time.Minute
+					if opts.PrivacyStrict {
+						parsed.ApplyStrictPrivacy()
+					}
+					batch.Sessions = append(batch.Sessions, parsed.ToDeltaFields(machineID, ""))
+					summary.TotalSessions++
+					summary.CursorSessions++
+					summary.TotalCostUSD += parsed.CostUSD
+					summary.TotalSavingsUSD += parsed.EstimatedSavingsUSD
+					summary.TotalRedactions += parsed.RedactionsCount
+					if parsed.FmtUnknownCount > 0 || parsed.FmtBrokenCount > 0 {
+						summary.FormatDriftCount++
+					}
+					return nil
+				})
 			}
 		}
 	}
@@ -831,6 +950,26 @@ func AuditProjectsDir(rootDir string) ([]map[string]any, error) {
 			totalBytes += int(st.Size())
 			foundFiles = append(foundFiles, ".claude/CLAUDE.md")
 		}
+		cursorRules := filepath.Join(projPath, ".cursorrules")
+		if st, err := os.Stat(cursorRules); err == nil && !st.IsDir() {
+			totalBytes += int(st.Size())
+			foundFiles = append(foundFiles, ".cursorrules")
+		}
+		cursorRulesDir := filepath.Join(projPath, ".cursor", "rules")
+		if ruleEntries, err := os.ReadDir(cursorRulesDir); err == nil {
+			for _, re := range ruleEntries {
+				if re.IsDir() {
+					continue
+				}
+				name := re.Name()
+				if strings.HasSuffix(name, ".mdc") || strings.HasSuffix(name, ".md") {
+					if st, err := re.Info(); err == nil {
+						totalBytes += int(st.Size())
+						foundFiles = append(foundFiles, ".cursor/rules/"+name)
+					}
+				}
+			}
+		}
 
 		estTokens := int(float64(totalBytes) / CharsPerToken)
 		projID := SanitizeSlug(e.Name())
@@ -992,6 +1131,10 @@ func lookupPrice(model string) ModelPrice {
 		return modelPrices["gemini-flash"]
 	case strings.Contains(low, "gemini") || strings.Contains(low, "neon") || strings.Contains(low, "hydrogen"):
 		return modelPrices["gemini-pro"]
+	case strings.Contains(low, "codex") || strings.Contains(low, "gpt-5") || strings.Contains(low, "gpt-4"):
+		return modelPrices["codex"]
+	case strings.HasPrefix(low, "o1") || strings.HasPrefix(low, "o3") || strings.HasPrefix(low, "o4"):
+		return modelPrices["o-series"]
 	default:
 		return modelPrices["default"]
 	}

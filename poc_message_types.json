@@ -2,7 +2,7 @@
   "message_types": [
     {
       "name": "AgentSessionScanRequest",
-      "description": "Triggers the integrated bindu-quirebook-plugin BPR reactor to scan local coding-agent session logs (Claude Code, Gemini/Antigravity, Codex) and audit fixed-context files (AGENTS.md, CLAUDE.md, GEMINI.md, MEMORY.md).",
+      "description": "Triggers the integrated bindu-quirebook-plugin BPR reactor to scan local coding-agent session logs (Claude Code, Agy/Antigravity, OpenAI Codex CLI, Cursor) and audit fixed-context files (AGENTS.md, CLAUDE.md, GEMINI.md, MEMORY.md, .cursorrules).",
       "emoji": "\ud83d\udd0d",
       "version": "1.0.0",
       "persist": false,
@@ -41,6 +41,18 @@
           "type": "string",
           "required": false,
           "description": "Optional override for ~/.gemini/antigravity-cli/brain directory (Agy / Antigravity sessions)."
+        },
+        {
+          "name": "codex_dir",
+          "type": "string",
+          "required": false,
+          "description": "Optional override for ~/.codex ($CODEX_HOME) directory (OpenAI Codex CLI rollout sessions)."
+        },
+        {
+          "name": "cursor_dir",
+          "type": "string",
+          "required": false,
+          "description": "Optional override for ~/.cursor directory (Cursor agent-transcripts sessions)."
         },
         {
           "name": "solutions_dir",
@@ -85,7 +97,7 @@
           "name": "provider",
           "type": "string",
           "required": true,
-          "description": "Agent provider (claude_code, gemini_cli, antigravity, codex, ollama_agent)."
+          "description": "Agent provider (claude_code, antigravity, codex, cursor, gemini_cli, ollama_agent)."
         },
         {
           "name": "transcript_path",

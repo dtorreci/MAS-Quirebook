@@ -1,9 +1,9 @@
 # MAS-Quirebook Standalone Tools (Owner-Isolated Sharing)
 
-This zero-dependency Go module lets external collaborators analyze their own **Agy (Antigravity CLI)** and **Claude Code** sessions using your hosted Bindu `bindu-root`, while guaranteeing **strict per-owner data isolation**:
+This zero-dependency Go module lets external collaborators analyze their own **Agy (Antigravity CLI)**, **Claude Code**, **OpenAI Codex CLI**, and **Cursor** sessions using your hosted Bindu `bindu-root`, while guaranteeing **strict per-owner data isolation**:
 
 1. **`quirebook-push`** (runs on the guest's laptop — Linux, macOS, or Windows):
-   - Scans local `~/.claude` and `~/.gemini/antigravity-cli/brain` logs and optional `--projects-dir` fixed-context files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `MEMORY.md`).
+   - Scans local `~/.claude`, `~/.gemini/antigravity-cli/brain`, `~/.codex` (`$CODEX_HOME`), and `~/.cursor/projects/*/agent-transcripts` logs plus optional `--projects-dir` fixed-context files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `MEMORY.md`, `.cursorrules`, `.cursor/rules/*.mdc`).
    - Scrubs secrets deterministically on the guest's machine **before** upload.
    - **Never uploads raw transcripts** — only numeric FinOps telemetry, edited relative file paths, and redacted titles.
    - Supports `--dry-run` and `--dry-run --print-json` so any guest can audit every byte before sending.

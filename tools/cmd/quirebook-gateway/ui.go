@@ -394,7 +394,7 @@ const portalHTML = `<!DOCTYPE html>
     <!-- TAB 5: Full Context Audit -->
     <div id="tab-context" class="section hidden">
       <div class="section-head">
-        <h2>Fixed-Context Token Tax Audit (AGENTS.md / CLAUDE.md / GEMINI.md / MEMORY.md)</h2>
+        <h2>Fixed-Context Token Tax Audit (AGENTS.md / CLAUDE.md / GEMINI.md / MEMORY.md / .cursorrules)</h2>
         <span class="hint">Target &le; 2.500 fixed tokens loaded on every agent turn</span>
       </div>
       <div class="table-wrap" id="context-wrap"></div>
@@ -413,7 +413,7 @@ const portalHTML = `<!DOCTYPE html>
     <div id="tab-cli" class="section hidden">
       <div class="section-head">
         <h2>Push Fresh Telemetry from Your Laptop (Zero Raw Transcripts Uploaded)</h2>
-        <span class="hint">Scans ~/.claude and ~/.gemini/antigravity-cli/brain locally and scrubs secrets before upload</span>
+        <span class="hint">Scans ~/.claude, ~/.gemini/antigravity-cli/brain, ~/.codex, and ~/.cursor locally and scrubs secrets before upload</span>
       </div>
       <pre class="cli-box" id="cli-snippet"></pre>
     </div>

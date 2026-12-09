@@ -1,9 +1,9 @@
 // quirebook-push — Sovereign Micro-Emitter CLI for MAS-Quirebook
 //
-// Scans local coding-agent logs (Claude Code + Agy / Antigravity CLI) and optional
-// project instruction files (AGENTS.md / CLAUDE.md / GEMINI.md / MEMORY.md),
-// scrubs secrets deterministically on the user's own laptop, and pushes ONLY
-// numeric/structural FinOps deltas and redacted titles to a MAS-Quirebook gateway.
+// Scans local coding-agent logs (Claude Code, Agy / Antigravity CLI, OpenAI Codex CLI,
+// and Cursor) plus optional project instruction files (AGENTS.md / CLAUDE.md / GEMINI.md /
+// MEMORY.md / .cursorrules / .cursor/rules/*.mdc), scrubs secrets deterministically on the
+// user's own laptop, and pushes ONLY numeric/structural FinOps deltas to a MAS-Quirebook gateway.
 //
 // Raw transcripts NEVER leave the local machine.
 package main
@@ -40,16 +40,24 @@ func main() {
 	home, _ := os.UserHomeDir()
 	defaultClaude := ""
 	defaultAgy := ""
+	defaultCodex := strings.TrimSpace(os.Getenv("CODEX_HOME"))
+	defaultCursor := ""
 	if home != "" {
 		defaultClaude = filepath.Join(home, ".claude")
 		defaultAgy = filepath.Join(home, ".gemini", "antigravity-cli", "brain")
+		if defaultCodex == "" {
+			defaultCodex = filepath.Join(home, ".codex")
+		}
+		defaultCursor = filepath.Join(home, ".cursor")
 	}
 
 	gatewayURL := flag.String("gateway", strings.TrimSpace(os.Getenv("QUIREBOOK_GATEWAY_URL")), "MAS-Quirebook gateway base URL (e.g. https://quirebook.example.com) or env QUIREBOOK_GATEWAY_URL")
 	token := flag.String("token", strings.TrimSpace(os.Getenv("QUIREBOOK_TOKEN")), "Personal owner Bearer token (or env QUIREBOOK_TOKEN)")
 	claudeDir := flag.String("claude-dir", defaultClaude, "Path to local Claude Code directory (~/.claude)")
 	agyDir := flag.String("agy-dir", defaultAgy, "Path to local Agy / Antigravity brain directory")
-	projectsDir := flag.String("projects-dir", "", "Optional root folder of git repos to audit fixed-context files (AGENTS.md, CLAUDE.md, GEMINI.md, MEMORY.md)")
+	codexDir := flag.String("codex-dir", defaultCodex, "Path to local OpenAI Codex CLI directory ($CODEX_HOME or ~/.codex)")
+	cursorDir := flag.String("cursor-dir", defaultCursor, "Path to local Cursor directory (~/.cursor)")
+	projectsDir := flag.String("projects-dir", "", "Optional root folder of git repos to audit fixed-context files (AGENTS.md, CLAUDE.md, GEMINI.md, MEMORY.md, .cursorrules)")
 	machineID := flag.String("machine", "", "Logical machine label (defaults to sanitized hostname, or host-<hash> in --privacy-strict)")
 	handoffAt := flag.Int("handoff-at", scanner.DefaultHandoffAt, "Context token threshold for counterfactual handoff simulation")
 	sinceHours := flag.Int("since-hours", 0, "Only include sessions modified within the last N hours (0 = all)")
@@ -77,6 +85,8 @@ func main() {
 	batch, sum, err := scanner.ScanWorkstation(scanner.ScanOptions{
 		ClaudeDir:        *claudeDir,
 		AgyDir:           *agyDir,
+		CodexDir:         *codexDir,
+		CursorDir:        *cursorDir,
 		ProjectsDir:      *projectsDir,
 		MachineID:        *machineID,
 		HandoffThreshold: *handoffAt,
@@ -90,7 +100,8 @@ func main() {
 
 	fmt.Printf("MAS-Quirebook Local Scan (%s)\n", time.Since(start).Round(time.Millisecond))
 	fmt.Printf("  Machine:          %s\n", batch.MachineID)
-	fmt.Printf("  Sessions found:   %d (Agy: %d, Claude Code: %d)\n", sum.TotalSessions, sum.AgySessions, sum.ClaudeSessions)
+	fmt.Printf("  Sessions found:   %d (Agy: %d, Claude Code: %d, Codex: %d, Cursor: %d)\n",
+		sum.TotalSessions, sum.AgySessions, sum.ClaudeSessions, sum.CodexSessions, sum.CursorSessions)
 	fmt.Printf("  Projects audited: %d\n", sum.ProjectsAudited)
 	fmt.Printf("  Est. spend:       $%.2f  |  Counterfactual handoff savings: $%.2f\n", sum.TotalCostUSD, sum.TotalSavingsUSD)
 	fmt.Printf("  Secrets scrubbed: %d  |  Format drift alerts: %d\n", sum.TotalRedactions, sum.FormatDriftCount)
