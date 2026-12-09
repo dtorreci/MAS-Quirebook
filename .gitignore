@@ -1,0 +1,10 @@
+# Compiled Go binaries & certified plugin tarballs
+**/bin/
+*.tar.gz
+
+# Local sealed bundles, secrets & temporary exports
+solution.bundle.json
+.env
+credentials.json
+token.json
+*.log

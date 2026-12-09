@@ -1,0 +1,75 @@
+{
+  "$type": "MASSolutionSet",
+  "$group": "solution",
+  "$producer": "quirebook-agent-governance-mas",
+  "$user": "admin",
+  "$when": "2026-12-09T15:40:00Z",
+  "fields": {
+    "solution_id": "quirebook-agent-governance-mas",
+    "name": "MAS-Quirebook — Sovereign Coding-Agent Governance, Handoff & FinOps MAS",
+    "version": "1.0.0",
+    "description": "Re-invention of bitnash-labs/quirebook on Bindu Sovereign AI Fabric v0.52.520: vendor-agnostic multi-agent Session Digital Twins, Go BPR streaming parser with Schema Drift Sentinel, counterfactual handoff FinOps simulator, fixed-context token tax auditor, Zero-AI sub-millisecond file-conflict detector, local Ollama Semantic AI summarizer behind deterministic secret scrubbing, stricter-only sharing policy lattice, immutable mesh Kanban WorkBoard with WIP guards, delayed stale-session timers, and 7 native Bindu Console dashboards.",
+    "status": "active",
+    "artifacts": {
+      "mesh_nodes": [
+        "root"
+      ],
+      "message_types": [
+        "AgentSessionScanRequest@1.0.0",
+        "SessionTranscriptExtractRequest@1.0.0",
+        "RawSessionTranscriptDigest@1.0.0",
+        "RawSessionDelta@1.0.0",
+        "ProjectContextAudit@1.0.0",
+        "AgentSessionTwin@1.0.0",
+        "FileConflictAlert@1.0.0",
+        "HandoffRecommendation@1.0.0",
+        "FormatDriftAlert@1.0.0",
+        "SessionSummaryVerdict@1.0.0",
+        "SanitizedKnowledgeCard@1.0.0",
+        "WorkCardProposal@1.0.0",
+        "WorkCardCommand@1.0.0",
+        "WorkCardTwin@1.0.0",
+        "HandoffDecisionEvent@1.0.0",
+        "StaleSessionReminder@1.0.0",
+        "SystemScheduledEvent@1.0.0",
+        "SystemCronJob@1.0.0"
+      ],
+      "cel_reactors": [
+        "quirebook-session-twin-materializer",
+        "quirebook-file-conflict-detector",
+        "quirebook-handoff-advisor",
+        "quirebook-format-drift-watcher",
+        "quirebook-knowledge-card-gate",
+        "quirebook-card-publisher",
+        "quirebook-board-proposal-gate",
+        "quirebook-workcard-materializer",
+        "quirebook-stale-session-scheduler",
+        "quirebook-stale-session-notifier"
+      ],
+      "rest_reactors": [],
+      "semantic_ai_reactors": [
+        "quirebook-session-summarizer"
+      ],
+      "plugins": [
+        "bindu-quirebook-plugin"
+      ],
+      "media_storage_providers": [],
+      "access_users": [
+        "admin"
+      ],
+      "access_roles": [
+        "admin"
+      ],
+      "dashboards": [
+        "quirebook-today-sessions",
+        "quirebook-finops-by-project",
+        "quirebook-fixed-context-audit",
+        "quirebook-conflict-radar",
+        "quirebook-workboard-kanban",
+        "quirebook-knowledge-cards",
+        "quirebook-format-health"
+      ],
+      "system_config_keys": []
+    }
+  }
+}

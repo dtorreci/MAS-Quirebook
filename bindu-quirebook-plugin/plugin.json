@@ -1,0 +1,25 @@
+{
+  "id": "bindu-quirebook-plugin",
+  "name": "MAS-Quirebook — Multi-Agent Session Observer, Secret Scrubber, Counterfactual FinOps & Context Auditor BPR Plugin",
+  "version": "1.0.0",
+  "runtime": "bpr",
+  "in": [
+    "AgentSessionScanRequest",
+    "SessionTranscriptExtractRequest"
+  ],
+  "out": [
+    "RawSessionDelta",
+    "ProjectContextAudit",
+    "RawSessionTranscriptDigest"
+  ],
+  "capabilities": [
+    "timer:cron",
+    "error:event"
+  ],
+  "schedules": [
+    {
+      "cron": "0 */15 * * * *",
+      "trigger": "scheduled-scan"
+    }
+  ]
+}

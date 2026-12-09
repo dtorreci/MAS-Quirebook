@@ -1,0 +1,1445 @@
+{
+  "message_types": [
+    {
+      "name": "AgentSessionScanRequest",
+      "description": "Triggers the integrated bindu-quirebook-plugin BPR reactor to scan local coding-agent session logs (Claude Code, Gemini/Antigravity, Codex) and audit fixed-context files (AGENTS.md, CLAUDE.md, GEMINI.md, MEMORY.md).",
+      "emoji": "\ud83d\udd0d",
+      "version": "1.0.0",
+      "persist": false,
+      "retentionMode": "count",
+      "retentionValue": 1,
+      "routing": [
+        "local"
+      ],
+      "properties": [
+        {
+          "name": "scan_id",
+          "type": "string",
+          "required": true,
+          "description": "Unique identifier for this scan request."
+        },
+        {
+          "name": "machine_id",
+          "type": "string",
+          "required": false,
+          "description": "Logical machine identifier (defaults to hostname)."
+        },
+        {
+          "name": "author_id",
+          "type": "string",
+          "required": false,
+          "description": "Hashed or logical author identifier (never raw email)."
+        },
+        {
+          "name": "claude_dir",
+          "type": "string",
+          "required": false,
+          "description": "Optional override for ~/.claude directory."
+        },
+        {
+          "name": "agy_dir",
+          "type": "string",
+          "required": false,
+          "description": "Optional override for ~/.gemini/antigravity-cli/brain directory (Agy / Antigravity sessions)."
+        },
+        {
+          "name": "solutions_dir",
+          "type": "string",
+          "required": false,
+          "description": "Optional root directory of repositories to audit fixed context weight (e.g., ~/solutions)."
+        },
+        {
+          "name": "handoff_threshold_tokens",
+          "type": "integer",
+          "required": false,
+          "description": "Context token threshold for counterfactual handoff savings simulation (default 200000).",
+          "minimum": 10000
+        }
+      ]
+    },
+    {
+      "name": "SessionTranscriptExtractRequest",
+      "description": "Transient request for bindu-quirebook-plugin to read a local session transcript, redact secrets deterministically, compact to token budget, and emit RawSessionTranscriptDigest (persist=false).",
+      "emoji": "\ud83e\uddf9",
+      "version": "1.0.0",
+      "persist": false,
+      "retentionMode": "count",
+      "retentionValue": 1,
+      "routing": [
+        "local"
+      ],
+      "properties": [
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": true,
+          "description": "Target coding session identifier."
+        },
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true,
+          "description": "Stable project identifier."
+        },
+        {
+          "name": "provider",
+          "type": "string",
+          "required": true,
+          "description": "Agent provider (claude_code, gemini_cli, antigravity, codex, ollama_agent)."
+        },
+        {
+          "name": "transcript_path",
+          "type": "string",
+          "required": true,
+          "description": "Local filesystem path to the session JSONL/log file (never persisted to the ledger)."
+        },
+        {
+          "name": "max_chars",
+          "type": "integer",
+          "required": false,
+          "description": "Maximum compacted character budget (default 12000).",
+          "minimum": 1000,
+          "maximum": 60000
+        }
+      ]
+    },
+    {
+      "name": "RawSessionTranscriptDigest",
+      "description": "Deterministically secret-scrubbed, compacted transcript slice emitted transiently (persist=false) by bindu-quirebook-plugin for local Semantic AI summarization.",
+      "emoji": "\ud83d\udcc4",
+      "version": "1.0.0",
+      "persist": false,
+      "retentionMode": "count",
+      "retentionValue": 1,
+      "routing": [
+        "local"
+      ],
+      "properties": [
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": true,
+          "description": "Session identifier."
+        },
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true,
+          "description": "Stable project identifier."
+        },
+        {
+          "name": "provider",
+          "type": "string",
+          "required": true,
+          "description": "Coding agent provider."
+        },
+        {
+          "name": "git_branch",
+          "type": "string",
+          "required": false,
+          "description": "Git branch observed in the session."
+        },
+        {
+          "name": "files_edited_csv",
+          "type": "string",
+          "required": false,
+          "description": "Relative project paths modified during the session."
+        },
+        {
+          "name": "redactions_count",
+          "type": "integer",
+          "required": true,
+          "description": "Number of secret patterns replaced with [redacted] before AI inference.",
+          "minimum": 0
+        },
+        {
+          "name": "events_count",
+          "type": "integer",
+          "required": true,
+          "description": "Number of timeline events represented in this digest.",
+          "minimum": 0
+        },
+        {
+          "name": "compact_transcript",
+          "type": "string",
+          "required": true,
+          "description": "Redacted, compacted transcript text ready for constrained local SLM summarization."
+        }
+      ]
+    },
+    {
+      "name": "RawSessionDelta",
+      "description": "Normalized multi-vendor coding session telemetry snapshot emitted by bindu-quirebook-plugin (zero raw prompts/transcripts).",
+      "emoji": "\ud83d\udce1",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 100,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": true,
+          "description": "Unique coding session ID."
+        },
+        {
+          "name": "provider",
+          "type": "string",
+          "required": true,
+          "description": "Agent provider: claude_code, gemini_cli, antigravity, codex, ollama_agent."
+        },
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true,
+          "description": "Stable project identifier."
+        },
+        {
+          "name": "project_name",
+          "type": "string",
+          "required": true,
+          "description": "Human-readable project name."
+        },
+        {
+          "name": "machine_id",
+          "type": "string",
+          "required": true,
+          "description": "Originating machine identifier."
+        },
+        {
+          "name": "author_id",
+          "type": "string",
+          "required": true,
+          "description": "Hashed author identifier."
+        },
+        {
+          "name": "author_name",
+          "type": "string",
+          "required": false,
+          "description": "Display name of the operator/developer."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Session custom or derived title."
+        },
+        {
+          "name": "git_branch",
+          "type": "string",
+          "required": false,
+          "description": "Active git branch."
+        },
+        {
+          "name": "status_hint",
+          "type": "string",
+          "required": false,
+          "description": "Observed session status hint (in_progress, blocked, completed, abandoned, exploratory)."
+        },
+        {
+          "name": "is_live",
+          "type": "boolean",
+          "required": true,
+          "description": "True if the agent process is currently running."
+        },
+        {
+          "name": "n_prompts",
+          "type": "integer",
+          "required": true,
+          "description": "Human prompt count.",
+          "minimum": 0
+        },
+        {
+          "name": "n_assistant",
+          "type": "integer",
+          "required": true,
+          "description": "Assistant turn count.",
+          "minimum": 0
+        },
+        {
+          "name": "n_compactions",
+          "type": "integer",
+          "required": false,
+          "description": "Automatic compaction count.",
+          "minimum": 0
+        },
+        {
+          "name": "tokens_in",
+          "type": "integer",
+          "required": true,
+          "description": "Uncached input tokens.",
+          "minimum": 0
+        },
+        {
+          "name": "tokens_out",
+          "type": "integer",
+          "required": true,
+          "description": "Output tokens generated.",
+          "minimum": 0
+        },
+        {
+          "name": "tokens_cache_read",
+          "type": "integer",
+          "required": true,
+          "description": "Prompt cache read tokens.",
+          "minimum": 0
+        },
+        {
+          "name": "tokens_cache_write",
+          "type": "integer",
+          "required": true,
+          "description": "Prompt cache creation/write tokens.",
+          "minimum": 0
+        },
+        {
+          "name": "context_tokens",
+          "type": "integer",
+          "required": true,
+          "description": "Active context window size at the latest assistant turn.",
+          "minimum": 0
+        },
+        {
+          "name": "cost_usd",
+          "type": "number",
+          "required": true,
+          "description": "Recorded or estimated USD cost of the session.",
+          "minimum": 0
+        },
+        {
+          "name": "estimated_handoff_savings_usd",
+          "type": "number",
+          "required": false,
+          "description": "Counterfactual USD savings estimate if handed off past threshold."
+        },
+        {
+          "name": "reread_breakeven_tokens",
+          "type": "integer",
+          "required": false,
+          "description": "Number of re-read tokens the new session can absorb before handoff savings disappear.",
+          "minimum": 0
+        },
+        {
+          "name": "parent_session_id",
+          "type": "string",
+          "required": false,
+          "description": "Optional parent session ID for lineage trees."
+        },
+        {
+          "name": "parent_link_kind",
+          "type": "string",
+          "required": false,
+          "description": "Lineage edge type (fork, handoff, subprocess, none)."
+        },
+        {
+          "name": "files_edited_csv",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated relative paths edited in this session."
+        },
+        {
+          "name": "last_activity_ts",
+          "type": "string",
+          "required": true,
+          "description": "ISO-8601 timestamp of the last recorded turn."
+        },
+        {
+          "name": "fmt_records",
+          "type": "integer",
+          "required": true,
+          "description": "Number of parsed records.",
+          "minimum": 0
+        },
+        {
+          "name": "fmt_unknown_count",
+          "type": "integer",
+          "required": true,
+          "description": "Number of unknown record types encountered (schema drift signal).",
+          "minimum": 0
+        },
+        {
+          "name": "fmt_broken_count",
+          "type": "integer",
+          "required": true,
+          "description": "Number of malformed or unreadable lines.",
+          "minimum": 0
+        },
+        {
+          "name": "fmt_unknown_types_csv",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated list of newly observed unknown record types."
+        },
+        {
+          "name": "is_private",
+          "type": "boolean",
+          "required": false,
+          "description": "If true, session is strictly excluded from federated knowledge cards."
+        }
+      ]
+    },
+    {
+      "name": "ProjectContextAudit",
+      "description": "Project Digital Twin capturing fixed-context token tax (AGENTS.md, CLAUDE.md, GEMINI.md, MEMORY.md) and decentralized governance policies.",
+      "emoji": "\ud83d\udcd0",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 1,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true,
+          "description": "Stable project identifier ($producer)."
+        },
+        {
+          "name": "project_name",
+          "type": "string",
+          "required": true,
+          "description": "Project display name."
+        },
+        {
+          "name": "team_share_policy",
+          "type": "string",
+          "required": true,
+          "description": "Team sharing rule: off, review, auto."
+        },
+        {
+          "name": "local_policy_override",
+          "type": "string",
+          "required": true,
+          "description": "Local operator override (stricter-only lattice): follow, review, off."
+        },
+        {
+          "name": "show_costs",
+          "type": "boolean",
+          "required": true,
+          "description": "Whether USD costs and token counts may appear on federated Knowledge Cards."
+        },
+        {
+          "name": "wip_limit",
+          "type": "integer",
+          "required": true,
+          "description": "Maximum concurrent doing WorkCards per person (0 = unlimited).",
+          "minimum": 0
+        },
+        {
+          "name": "fixed_context_bytes",
+          "type": "integer",
+          "required": true,
+          "description": "Total bytes of always-loaded context files (AGENTS.md, CLAUDE.md, GEMINI.md, MEMORY.md).",
+          "minimum": 0
+        },
+        {
+          "name": "fixed_context_tokens",
+          "type": "integer",
+          "required": true,
+          "description": "Estimated fixed tokens carried on every agent turn (~3.5 chars/token).",
+          "minimum": 0
+        },
+        {
+          "name": "heavy_context_warning",
+          "type": "boolean",
+          "required": true,
+          "description": "True when fixed_context_tokens exceeds 2500 tokens."
+        },
+        {
+          "name": "files_audited_csv",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated context files included in this audit."
+        },
+        {
+          "name": "stale_days",
+          "type": "integer",
+          "required": false,
+          "description": "Days of inactivity before an open session triggers a stale reminder (default 14).",
+          "minimum": 1
+        }
+      ]
+    },
+    {
+      "name": "AgentSessionTwin",
+      "description": "Canonical Digital Twin of a coding agent session across the Bindu mesh ($producer = session_id, retention=1).",
+      "emoji": "\ud83e\udde0",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 1,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": true,
+          "description": "Session identifier ($producer)."
+        },
+        {
+          "name": "provider",
+          "type": "string",
+          "required": true,
+          "description": "Coding agent provider."
+        },
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true,
+          "description": "Project identifier."
+        },
+        {
+          "name": "project_name",
+          "type": "string",
+          "required": true,
+          "description": "Project display name."
+        },
+        {
+          "name": "machine_id",
+          "type": "string",
+          "required": true,
+          "description": "Machine identifier."
+        },
+        {
+          "name": "author_id",
+          "type": "string",
+          "required": true,
+          "description": "Hashed author identifier."
+        },
+        {
+          "name": "author_name",
+          "type": "string",
+          "required": false,
+          "description": "Developer display name."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Session title."
+        },
+        {
+          "name": "git_branch",
+          "type": "string",
+          "required": false,
+          "description": "Active git branch."
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "Effective session status: in_progress, blocked, completed, abandoned, exploratory."
+        },
+        {
+          "name": "is_live",
+          "type": "boolean",
+          "required": true,
+          "description": "True if currently active."
+        },
+        {
+          "name": "n_prompts",
+          "type": "integer",
+          "required": true,
+          "description": "Prompt count.",
+          "minimum": 0
+        },
+        {
+          "name": "context_tokens",
+          "type": "integer",
+          "required": true,
+          "description": "Latest context window size in tokens.",
+          "minimum": 0
+        },
+        {
+          "name": "cache_hit_ratio",
+          "type": "number",
+          "required": true,
+          "description": "Deterministic ratio of cache-read input tokens (0.0 to 1.0).",
+          "minimum": 0,
+          "maximum": 1
+        },
+        {
+          "name": "cost_usd",
+          "type": "number",
+          "required": true,
+          "description": "Cumulative USD cost.",
+          "minimum": 0
+        },
+        {
+          "name": "estimated_handoff_savings_usd",
+          "type": "number",
+          "required": true,
+          "description": "Counterfactual savings if handed off."
+        },
+        {
+          "name": "reread_breakeven_tokens",
+          "type": "integer",
+          "required": true,
+          "description": "Re-read token budget before handoff savings break even.",
+          "minimum": 0
+        },
+        {
+          "name": "handoff_recommended",
+          "type": "boolean",
+          "required": true,
+          "description": "True when deterministic FinOps thresholds recommend starting a fresh handoff session."
+        },
+        {
+          "name": "effective_share_policy",
+          "type": "string",
+          "required": true,
+          "description": "Resolved sharing policy under the stricter-only lattice: off, review, auto."
+        },
+        {
+          "name": "show_costs",
+          "type": "boolean",
+          "required": true,
+          "description": "Whether costs are permitted on federated Knowledge Cards."
+        },
+        {
+          "name": "format_drift_alert",
+          "type": "boolean",
+          "required": true,
+          "description": "True if unknown or broken parser records were detected."
+        },
+        {
+          "name": "parent_session_id",
+          "type": "string",
+          "required": false,
+          "description": "Lineage parent session ID."
+        },
+        {
+          "name": "parent_link_kind",
+          "type": "string",
+          "required": false,
+          "description": "Lineage edge type."
+        },
+        {
+          "name": "files_edited_csv",
+          "type": "string",
+          "required": false,
+          "description": "Relative edited files CSV."
+        },
+        {
+          "name": "last_activity_ts",
+          "type": "string",
+          "required": true,
+          "description": "Timestamp of latest activity."
+        },
+        {
+          "name": "stale_days",
+          "type": "integer",
+          "required": true,
+          "description": "Inactivity window in days before stale reminder fires.",
+          "minimum": 1
+        }
+      ]
+    },
+    {
+      "name": "FileConflictAlert",
+      "description": "Real-time deterministic alert when two or more active coding sessions touch overlapping project files.",
+      "emoji": "\u26a0\ufe0f",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 100,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "conflict_id",
+          "type": "string",
+          "required": true,
+          "description": "Unique conflict alert ID."
+        },
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true,
+          "description": "Project identifier."
+        },
+        {
+          "name": "project_name",
+          "type": "string",
+          "required": true,
+          "description": "Project name."
+        },
+        {
+          "name": "severity",
+          "type": "string",
+          "required": true,
+          "description": "high (both sessions live simultaneously) or medium (overlap within 24h)."
+        },
+        {
+          "name": "triggering_session_id",
+          "type": "string",
+          "required": true,
+          "description": "Session whose latest edit triggered the collision check."
+        },
+        {
+          "name": "conflicting_sessions_csv",
+          "type": "string",
+          "required": true,
+          "description": "Other active session IDs touching the same files."
+        },
+        {
+          "name": "overlapping_files_csv",
+          "type": "string",
+          "required": true,
+          "description": "Relative file paths modified by multiple sessions."
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "required": true,
+          "description": "Human-readable collision advisory."
+        }
+      ]
+    },
+    {
+      "name": "HandoffRecommendation",
+      "description": "Deterministic FinOps advisory recommending a clean context handoff with counterfactual USD savings and reread breakeven budget.",
+      "emoji": "\u21aa\ufe0f",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 100,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "recommendation_id",
+          "type": "string",
+          "required": true,
+          "description": "Unique recommendation identifier."
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": true,
+          "description": "Target session ID."
+        },
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true,
+          "description": "Project identifier."
+        },
+        {
+          "name": "provider",
+          "type": "string",
+          "required": true,
+          "description": "Coding agent provider."
+        },
+        {
+          "name": "context_tokens",
+          "type": "integer",
+          "required": true,
+          "description": "Current context window tokens.",
+          "minimum": 0
+        },
+        {
+          "name": "cache_hit_ratio",
+          "type": "number",
+          "required": true,
+          "description": "Measured prompt cache efficiency.",
+          "minimum": 0,
+          "maximum": 1
+        },
+        {
+          "name": "cost_usd",
+          "type": "number",
+          "required": true,
+          "description": "Current session spend.",
+          "minimum": 0
+        },
+        {
+          "name": "estimated_savings_usd",
+          "type": "number",
+          "required": true,
+          "description": "Counterfactual savings estimate in USD."
+        },
+        {
+          "name": "reread_breakeven_tokens",
+          "type": "integer",
+          "required": true,
+          "description": "Maximum tokens the new session can re-read before savings vanish.",
+          "minimum": 0
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": true,
+          "description": "Deterministic FinOps rationale."
+        }
+      ]
+    },
+    {
+      "name": "FormatDriftAlert",
+      "description": "Schema-drift sentinel event emitted when an upstream agent log format introduces unknown record types or unreadable JSONL lines.",
+      "emoji": "\ud83e\ude7a",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 100,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "alert_id",
+          "type": "string",
+          "required": true,
+          "description": "Unique format drift alert ID."
+        },
+        {
+          "name": "provider",
+          "type": "string",
+          "required": true,
+          "description": "Agent provider exhibiting schema drift."
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": true,
+          "description": "Affected session ID."
+        },
+        {
+          "name": "fmt_records",
+          "type": "integer",
+          "required": true,
+          "description": "Total parsed records.",
+          "minimum": 0
+        },
+        {
+          "name": "fmt_unknown_count",
+          "type": "integer",
+          "required": true,
+          "description": "Unknown record types encountered.",
+          "minimum": 0
+        },
+        {
+          "name": "fmt_broken_count",
+          "type": "integer",
+          "required": true,
+          "description": "Malformed lines skipped.",
+          "minimum": 0
+        },
+        {
+          "name": "unknown_types_csv",
+          "type": "string",
+          "required": false,
+          "description": "Newly observed record type names."
+        },
+        {
+          "name": "severity",
+          "type": "string",
+          "required": true,
+          "description": "warning (unknown types only) or critical (broken lines / high drift ratio)."
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "required": true,
+          "description": "Diagnostic guidance for plugin maintainers."
+        }
+      ]
+    },
+    {
+      "name": "SessionSummaryVerdict",
+      "description": "Constrained Perceptual AI Ground Term Extractor verdict summarizing a redacted coding session transcript (never mutates Kanban or federated cards directly).",
+      "emoji": "\ud83e\udd16",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 100,
+      "routing": [
+        "local"
+      ],
+      "properties": [
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": true,
+          "description": "Session identifier."
+        },
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true,
+          "description": "Project identifier."
+        },
+        {
+          "name": "provider",
+          "type": "string",
+          "required": true,
+          "description": "Agent provider."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Specific concise title (<= 60 chars)."
+        },
+        {
+          "name": "goal",
+          "type": "string",
+          "required": true,
+          "description": "One-sentence goal."
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "required": true,
+          "description": "Concise 2-5 sentence summary."
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "Enumerated status: completed, in_progress, blocked, abandoned, exploratory."
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "required": true,
+          "description": "Concrete artifacts, decisions, or findings produced."
+        },
+        {
+          "name": "next_steps_csv",
+          "type": "string",
+          "required": false,
+          "description": "Pipe- or semicolon-delimited open next steps."
+        },
+        {
+          "name": "open_questions_csv",
+          "type": "string",
+          "required": false,
+          "description": "Open questions remaining."
+        },
+        {
+          "name": "topics_csv",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated keywords."
+        },
+        {
+          "name": "files_edited_csv",
+          "type": "string",
+          "required": false,
+          "description": "Relative project files touched."
+        },
+        {
+          "name": "git_branch",
+          "type": "string",
+          "required": false,
+          "description": "Active git branch."
+        },
+        {
+          "name": "redactions_count",
+          "type": "integer",
+          "required": true,
+          "description": "Number of secret patterns redacted prior to summarization.",
+          "minimum": 0
+        }
+      ]
+    },
+    {
+      "name": "SanitizedKnowledgeCard",
+      "description": "Post-AI deterministic projection safe for Bindu mesh federation: strict schema, no transcripts, no absolute paths, cost-masked by policy, and review-gated under the stricter-only lattice.",
+      "emoji": "\ud83d\uddc2\ufe0f",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 1,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": true,
+          "description": "Session identifier ($producer)."
+        },
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true,
+          "description": "Project identifier."
+        },
+        {
+          "name": "provider",
+          "type": "string",
+          "required": true,
+          "description": "Agent provider."
+        },
+        {
+          "name": "author_name",
+          "type": "string",
+          "required": true,
+          "description": "Author display name (never email)."
+        },
+        {
+          "name": "machine_id",
+          "type": "string",
+          "required": true,
+          "description": "Originating machine ID."
+        },
+        {
+          "name": "git_branch",
+          "type": "string",
+          "required": false,
+          "description": "Git branch."
+        },
+        {
+          "name": "publish_state",
+          "type": "string",
+          "required": true,
+          "description": "pending_review (requires human approval) or published."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Sanitized session title."
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "Validated status enum."
+        },
+        {
+          "name": "goal",
+          "type": "string",
+          "required": true,
+          "description": "Session goal."
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "required": true,
+          "description": "Sanitized session summary."
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "required": true,
+          "description": "Outcome produced."
+        },
+        {
+          "name": "next_steps_csv",
+          "type": "string",
+          "required": false,
+          "description": "Remaining next steps."
+        },
+        {
+          "name": "open_questions_csv",
+          "type": "string",
+          "required": false,
+          "description": "Open questions."
+        },
+        {
+          "name": "topics_csv",
+          "type": "string",
+          "required": false,
+          "description": "Topics."
+        },
+        {
+          "name": "files_relative_csv",
+          "type": "string",
+          "required": false,
+          "description": "Project-relative files touched."
+        },
+        {
+          "name": "cost_usd_visible",
+          "type": "number",
+          "required": true,
+          "description": "Session USD cost if show_costs=true, otherwise -1.0 (masked)."
+        }
+      ]
+    },
+    {
+      "name": "WorkCardProposal",
+      "description": "Human-in-the-loop Kanban proposal derived deterministically from open next steps of an in_progress or blocked session. Never auto-creates a WorkCardTwin.",
+      "emoji": "\ud83d\udca1",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 100,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "proposal_id",
+          "type": "string",
+          "required": true,
+          "description": "Deterministic proposal ID."
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": true,
+          "description": "Source session ID."
+        },
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true,
+          "description": "Project identifier."
+        },
+        {
+          "name": "suggested_title",
+          "type": "string",
+          "required": true,
+          "description": "Proposed card title."
+        },
+        {
+          "name": "suggested_column",
+          "type": "string",
+          "required": true,
+          "description": "Suggested Kanban column (todo or blocked)."
+        },
+        {
+          "name": "rationale",
+          "type": "string",
+          "required": true,
+          "description": "Next steps and outcome motivating the proposal."
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "description": "Always pending_human_acceptance."
+        }
+      ]
+    },
+    {
+      "name": "WorkCardCommand",
+      "description": "Explicit human/operator Kanban mutation command (create, accept_proposal, move, claim, unclaim, complete, delete).",
+      "emoji": "\ud83c\udfae",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 100,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "card_id",
+          "type": "string",
+          "required": true,
+          "description": "Target WorkCard ID."
+        },
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true,
+          "description": "Project identifier."
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "create, accept_proposal, move, claim, unclaim, complete, delete."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Card title."
+        },
+        {
+          "name": "notes",
+          "type": "string",
+          "required": false,
+          "description": "Optional card notes."
+        },
+        {
+          "name": "target_column",
+          "type": "string",
+          "required": true,
+          "description": "Target column: backlog, todo, doing, blocked, done."
+        },
+        {
+          "name": "actor_id",
+          "type": "string",
+          "required": true,
+          "description": "Hashed operator ID."
+        },
+        {
+          "name": "actor_name",
+          "type": "string",
+          "required": true,
+          "description": "Operator display name."
+        },
+        {
+          "name": "assignee_id",
+          "type": "string",
+          "required": false,
+          "description": "Assigned operator ID (empty if unclaimed)."
+        },
+        {
+          "name": "assignee_name",
+          "type": "string",
+          "required": false,
+          "description": "Assigned operator name."
+        },
+        {
+          "name": "source_session_id",
+          "type": "string",
+          "required": false,
+          "description": "Linked coding session ID."
+        },
+        {
+          "name": "is_team_card",
+          "type": "boolean",
+          "required": true,
+          "description": "True if shared across the Bindu mesh team board."
+        }
+      ]
+    },
+    {
+      "name": "WorkCardTwin",
+      "description": "Canonical Kanban Work Card Digital Twin in the Bindu mesh ($producer = card_id, retention=1), replacing Git LWW merges with immutable ledger provenance and deterministic WIP guards.",
+      "emoji": "\ud83d\udccb",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 1,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "card_id",
+          "type": "string",
+          "required": true,
+          "description": "Unique card ID ($producer)."
+        },
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true,
+          "description": "Project identifier."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Work card title."
+        },
+        {
+          "name": "notes",
+          "type": "string",
+          "required": false,
+          "description": "Work card notes."
+        },
+        {
+          "name": "column",
+          "type": "string",
+          "required": true,
+          "description": "Current Kanban column: backlog, todo, doing, blocked, done."
+        },
+        {
+          "name": "assignee_id",
+          "type": "string",
+          "required": false,
+          "description": "Assigned operator ID."
+        },
+        {
+          "name": "assignee_name",
+          "type": "string",
+          "required": false,
+          "description": "Assigned operator display name."
+        },
+        {
+          "name": "updated_by_name",
+          "type": "string",
+          "required": true,
+          "description": "Operator who performed the last mutation."
+        },
+        {
+          "name": "source_session_id",
+          "type": "string",
+          "required": false,
+          "description": "Linked coding session ID."
+        },
+        {
+          "name": "is_team_card",
+          "type": "boolean",
+          "required": true,
+          "description": "True if visible on team mesh board."
+        },
+        {
+          "name": "is_deleted",
+          "type": "boolean",
+          "required": true,
+          "description": "Soft-delete tombstone flag."
+        },
+        {
+          "name": "actor_doing_count",
+          "type": "integer",
+          "required": true,
+          "description": "Current number of doing cards held by the assignee.",
+          "minimum": 0
+        },
+        {
+          "name": "wip_limit",
+          "type": "integer",
+          "required": true,
+          "description": "Project WIP limit per person (0 = unlimited).",
+          "minimum": 0
+        },
+        {
+          "name": "wip_limit_exceeded",
+          "type": "boolean",
+          "required": true,
+          "description": "True if moving/claiming this card exceeds the project WIP limit."
+        },
+        {
+          "name": "updated_at",
+          "type": "string",
+          "required": true,
+          "description": "ISO-8601 timestamp of last update."
+        }
+      ]
+    },
+    {
+      "name": "HandoffDecisionEvent",
+      "description": "Explicit operator approval or rejection for publishing a pending SanitizedKnowledgeCard or launching a context handoff.",
+      "emoji": "\u2705",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 100,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "decision_id",
+          "type": "string",
+          "required": true,
+          "description": "Unique decision ID."
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": true,
+          "description": "Target session ID."
+        },
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true,
+          "description": "Project identifier."
+        },
+        {
+          "name": "decision_type",
+          "type": "string",
+          "required": true,
+          "description": "publish_card or execute_handoff."
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "required": true,
+          "description": "approved or rejected."
+        },
+        {
+          "name": "actor_name",
+          "type": "string",
+          "required": true,
+          "description": "Operator making the review decision."
+        },
+        {
+          "name": "notes",
+          "type": "string",
+          "required": false,
+          "description": "Optional review note."
+        }
+      ]
+    },
+    {
+      "name": "StaleSessionReminder",
+      "description": "Delayed hygiene alert emitted when an in_progress coding session stays untouched past its stale_days threshold.",
+      "emoji": "\u23f3",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 100,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "reminder_id",
+          "type": "string",
+          "required": true,
+          "description": "Unique reminder ID."
+        },
+        {
+          "name": "session_id",
+          "type": "string",
+          "required": true,
+          "description": "Stalled session ID."
+        },
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true,
+          "description": "Project identifier."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Session title."
+        },
+        {
+          "name": "context_tokens",
+          "type": "integer",
+          "required": true,
+          "description": "Last recorded context size.",
+          "minimum": 0
+        },
+        {
+          "name": "due_since",
+          "type": "string",
+          "required": true,
+          "description": "Timestamp when the stale timer fired."
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "required": true,
+          "description": "Actionable hygiene recommendation (close, archive, or hand off)."
+        }
+      ]
+    }
+  ]
+}
