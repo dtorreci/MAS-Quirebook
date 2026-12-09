@@ -18,7 +18,7 @@ The original `quirebook` is an exemplary local-first Python tool for Claude Code
 - **Zero Loose Binaries (`bindu-quirebook-plugin`, pure-Go BPR Plugin):** Streams coding-agent JSONL logs (native **Claude Code** + **Agy / Antigravity CLI** parsers) skipping heavy blobs unread, tracks **schema drift** (`FormatDriftAlert`), simulates **counterfactual handoff savings & reread breakeven**, audits **fixed-context token tax** (`AGENTS.md`/`CLAUDE.md`/`GEMINI.md`/`MEMORY.md`), scrubs secrets deterministically (`[redacted]`, including Google AI Studio `AQ.` keys), and includes a unit-tested **Zero-Leak Fixture Anonymizer**.
 - **Digital Twins over the Bindu Mesh (`retentionValue: 1`):** `AgentSessionTwin@1.0.0` (`$producer = session_id`), `ProjectContextAudit@1.0.0` (`$producer = project_id`), `SanitizedKnowledgeCard@1.0.0`, and `WorkCardTwin@1.0.0` (`$producer = card_id`) replace Git LWW merges with immutable ledger provenance and native mesh RBAC.
 - **Zero-AI Sub-Millisecond Governance Gates (`poc_cel_reactor_config.json`):** 10 compiled Google CEL reactors covering **real-time multi-session file conflict detection**, **FinOps handoff advisories**, **schema drift alerts**, the **stricter-only sharing policy lattice** (`off < review < auto`), **human-in-the-loop Kanban proposals** (AI never mutates the board), **WIP limit checks**, and **delayed 14-day stale-session timers**.
-- **Sovereign Local & Cloud Perceptual AI (`poc_semantic_reactor_config.json` + `poc_semantic_reactor_config.gemini.json`):** Constrained `quirebook-session-summarizer` running locally on Ollama (`qwen2.5-coder:0.5b`) by default, with a live-verified Google AI Studio (`gemini-3.5-flash-lite` + `secret:GEMINI_API_KEY`) drop-in config (`--with-gemini`).
+- **Model-Agnostic Perceptual AI (`poc_semantic_reactor_config.json` + `poc_semantic_reactor_config.gemini.json`):** Summaries can be generated with **Google Gemini** (`gemini-3.5-flash-lite`), **local sovereign Ollama** (`qwen2.5-coder:0.5b`), or **any OpenAI-compatible LLM/SLM** (vLLM, LM Studio, OpenAI, Groq, OpenRouter, etc.) — just specify `api_endpoint`, `api_key_secret` (`secret:<VAULT_KEY>`), and `model_id`.
 - **7 Native Bindu Console Dashboards (`poc_dashboards.json`):** Multi-Agent Sessions, FinOps & Counterfactual Savings, Fixed-Context Token Tax Audit, Live File Conflict Radar, Mesh WorkBoard Kanban, Federated Knowledge Cards, and Schema Drift Sentinel.
 - **Reusable Patterns for `/solutions`:** Documented in [`docs/QUIREBOOK_PATTERNS_FOR_BINDU.md`](./docs/QUIREBOOK_PATTERNS_FOR_BINDU.md) with a live context-weight audit script [`scripts/audit_solutions_context.sh`](./scripts/audit_solutions_context.sh).
 
@@ -109,7 +109,21 @@ flowchart TD
 
 ---
 
-## 4. Offline Validation & Context Audit
+## 4. Model-Agnostic Summarization (Gemini, Ollama, or Any Model)
+
+`quirebook-session-summarizer` is **not tied to any single AI vendor**. You can run session summaries with **Google Gemini**, **local Ollama**, or **any OpenAI-compatible `/chat/completions` model** simply by specifying three fields in your Semantic AI Reactor config (`poc_semantic_reactor_config.json` or `poc_semantic_reactor_config.gemini.json`):
+
+| Provider / Model | `api_endpoint` | `api_key_secret` | `model_id` |
+| :--- | :--- | :--- | :--- |
+| **Google Gemini (AI Studio)** *(live-verified)* | `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` | `secret:GEMINI_API_KEY` | `gemini-3.5-flash-lite` *(or any Gemini model)* |
+| **Local Ollama (Edge / Air-Gapped)** *(default)* | `http://localhost:11434/v1/chat/completions` | `ollama-local` | `qwen2.5-coder:0.5b` *(or `llama3.2`, `mistral`, etc.)* |
+| **Any OpenAI-Compatible Endpoint** *(vLLM, OpenAI, Groq, OpenRouter, LM Studio…)* | `https://<provider>/v1/chat/completions` | `secret:<YOUR_KEY_NAME>` | `<your-model-id>` |
+
+> **Automatic Vault Secret Check:** Deploying with `./deploy_mas_solution.sh --with-gemini` checks `bindu-studio secrets list` during setup and prompts securely (or reads `$GEMINI_API_KEY`) to create `GEMINI_API_KEY` in the encrypted Bindu vault if missing.
+
+---
+
+## 5. Offline Validation, Context Audit & Deployment
 
 ```bash
 # 1. Full offline Preflight Validation Gate (zero cluster mutation)

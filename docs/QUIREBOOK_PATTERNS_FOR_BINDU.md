@@ -61,7 +61,7 @@ Implementado en producción en `quirebook-session-twin-materializer` y aplicado 
 **Arquitectura estándar (consolidando `MAS-JobScout` + `MAS-Quirebook`):**
 1. **Entrada transitoria (`persist: false`, `routing: ["local"]`)**: `SessionTranscriptExtractRequest` y `RawSessionTranscriptDigest` jamás tocan SQLite ni salen del nodo local.
 2. **Redacción determinista previa en Go (antes de la IA)**: `ScrubSecrets` reemplaza claves privadas PEM, `sk-...`, tokens GitHub `ghp_`/`github_pat_`, AWS `AKIA`/`ASIA`, Google `AIza...`, Slack `xox...`, JWTs y asignaciones `password=/secret=/token=` por `[redacted]` y reporta `redactions_count`.
-3. **Inferencia local soberana (Ollama)**: El `Semantic AI Reactor` solo ve el digest redactado y emite un veredicto local (`SessionSummaryVerdict`, `routing: ["local"]`).
+3. **Inferencia agnóstica de modelo (Ollama local, Google Gemini o cualquier endpoint OpenAI-compatible)**: El `Semantic AI Reactor` solo ve el digest redactado y emite un veredicto local (`SessionSummaryVerdict`, `routing: ["local"]`). Cambiar de modelo (Ollama, `gemini-3.5-flash-lite`, vLLM, OpenAI, etc.) consiste únicamente en especificar `api_endpoint`, `api_key_secret` (`secret:<CLAVE>`) y `model_id`.
 4. **Proyección federada (`SanitizedKnowledgeCard`, `routing: ["local", "parent"]`)**: Solo los campos tipados, sin rutas absolutas, con `cost_usd_visible = -1.0` cuando `show_costs == false`, y bloqueados en `pending_review` hasta un `HandoffDecisionEvent` humano.
 
 ---
