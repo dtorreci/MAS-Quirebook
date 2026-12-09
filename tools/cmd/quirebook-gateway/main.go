@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -78,11 +79,63 @@ func (g *GatewayServer) handleHealth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func sanitizeLogVal(s string, maxLen int) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "-"
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			b.WriteByte(' ')
+			continue
+		}
+		b.WriteRune(r)
+		if b.Len() >= maxLen {
+			break
+		}
+	}
+	out := strings.TrimSpace(b.String())
+	if out == "" {
+		return "-"
+	}
+	return out
+}
+
+func clientIP(r *http.Request) string {
+	if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
+		return sanitizeLogVal(cf, 64)
+	}
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		first := strings.Split(xff, ",")[0]
+		return sanitizeLogVal(first, 64)
+	}
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err == nil && host != "" {
+		return sanitizeLogVal(host, 64)
+	}
+	return sanitizeLogVal(r.RemoteAddr, 64)
+}
+
+func clientCountry(r *http.Request) string {
+	return sanitizeLogVal(r.Header.Get("CF-IPCountry"), 8)
+}
+
+func clientUA(r *http.Request) string {
+	return sanitizeLogVal(r.UserAgent(), 96)
+}
+
 func (g *GatewayServer) handlePortal(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
 		return
 	}
+	ownerID := "-"
+	if owner, ok := g.resolveOwner(r); ok {
+		ownerID = owner.OwnerID
+	}
+	log.Printf("[portal] visit owner=%s ip=%s country=%s ua=%q", ownerID, clientIP(r), clientCountry(r), clientUA(r))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.WriteString(w, portalHTML)
@@ -93,18 +146,24 @@ func (g *GatewayServer) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
+	ip := clientIP(r)
+	country := clientCountry(r)
+	ua := clientUA(r)
 	var req struct {
 		Token string `json:"token"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		log.Printf("[auth] login bad_request ip=%s country=%s", ip, country)
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid JSON body"})
 		return
 	}
 	owner, ok := g.Store.Authenticate(req.Token)
 	if !ok {
+		log.Printf("[auth] login failed ip=%s country=%s ua=%q", ip, country, ua)
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "invalid owner token"})
 		return
 	}
+	log.Printf("[auth] login ok owner=%s ip=%s country=%s ua=%q", owner.OwnerID, ip, country, ua)
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    owner.TokenSHA256,
@@ -126,6 +185,11 @@ func (g *GatewayServer) handleLogout(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
+	ownerID := "-"
+	if owner, ok := g.resolveOwner(r); ok {
+		ownerID = owner.OwnerID
+	}
+	log.Printf("[auth] logout owner=%s ip=%s", ownerID, clientIP(r))
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    "",
@@ -143,32 +207,39 @@ func (g *GatewayServer) handleIngest(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
+	ip := clientIP(r)
+	country := clientCountry(r)
 	owner, ok := g.resolveOwner(r)
 	if !ok {
+		log.Printf("[ingest] unauthorized ip=%s country=%s ua=%q", ip, country, clientUA(r))
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "missing or invalid owner token"})
 		return
 	}
+	start := time.Now()
 
 	var batch scanner.IngestBatch
 	dec := json.NewDecoder(io.LimitReader(r.Body, 8<<20)) // 8 MiB max upload
 	if err := dec.Decode(&batch); err != nil {
+		log.Printf("[ingest] bad_request owner=%s ip=%s err=%v", owner.OwnerID, ip, err)
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid ingest JSON: " + err.Error()})
 		return
 	}
 	if len(batch.Sessions) > 1000 || len(batch.Audits) > 500 {
+		log.Printf("[ingest] too_large owner=%s ip=%s sessions=%d audits=%d", owner.OwnerID, ip, len(batch.Sessions), len(batch.Audits))
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"ok": false, "error": "batch exceeds maximum allowed records"})
 		return
 	}
 
 	envelopes, sessCount, auditCount, err := StampAndBuildEnvelopes(owner, g.BinduUser, &batch)
 	if err != nil {
+		log.Printf("[ingest] invalid_payload owner=%s ip=%s err=%v", owner.OwnerID, ip, err)
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
 
 	published, err := g.Backend.PublishBatch(envelopes)
 	if err != nil {
-		log.Printf("[ingest] owner=%s publish failed after %d/%d: %v", owner.OwnerID, published, len(envelopes), err)
+		log.Printf("[ingest] error owner=%s ip=%s published=%d/%d ms=%d err=%v", owner.OwnerID, ip, published, len(envelopes), time.Since(start).Milliseconds(), err)
 		writeJSON(w, http.StatusBadGateway, map[string]any{
 			"ok":                 false,
 			"owner_id":           owner.OwnerID,
@@ -178,7 +249,7 @@ func (g *GatewayServer) handleIngest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Printf("[ingest] owner=%s sessions=%d audits=%d published=%d", owner.OwnerID, sessCount, auditCount, published)
+	log.Printf("[ingest] ok owner=%s ip=%s country=%s sessions=%d audits=%d published=%d ms=%d", owner.OwnerID, ip, country, sessCount, auditCount, published, time.Since(start).Milliseconds())
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":                 true,
 		"owner_id":           owner.OwnerID,
@@ -194,17 +265,22 @@ func (g *GatewayServer) handleDashboard(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
+	ip := clientIP(r)
+	country := clientCountry(r)
 	owner, ok := g.resolveOwner(r)
 	if !ok {
+		log.Printf("[dashboard] unauthorized ip=%s country=%s ua=%q", ip, country, clientUA(r))
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "unauthorized"})
 		return
 	}
+	start := time.Now()
 	payload, err := FetchOwnerDashboard(g.Backend, owner)
 	if err != nil {
-		log.Printf("[dashboard] owner=%s query failed: %v", owner.OwnerID, err)
+		log.Printf("[dashboard] error owner=%s ip=%s ms=%d err=%v", owner.OwnerID, ip, time.Since(start).Milliseconds(), err)
 		writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": "failed to query Bindu: " + err.Error()})
 		return
 	}
+	log.Printf("[dashboard] ok owner=%s ip=%s country=%s sessions=%d handoffs=%d ms=%d", owner.OwnerID, ip, country, payload.KPIs.TotalSessions, payload.KPIs.HandoffsRecommended, time.Since(start).Milliseconds())
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, payload)
 }

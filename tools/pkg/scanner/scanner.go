@@ -9,6 +9,8 @@ package scanner
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"math"
@@ -88,6 +90,7 @@ var (
 
 	assignedSecretRe = regexp.MustCompile(`(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)(\s*[:=]\s*)(["']?)[^\s"',;]{4,}`)
 	slugCleanRe      = regexp.MustCompile(`[^a-z0-9\-_]+`)
+	convUUIDRe       = regexp.MustCompile(`^[0-9a-fA-F]{8,40}(?:-[0-9a-fA-F]{4,12})*$`)
 	userReqTagRe     = regexp.MustCompile(`(?s)<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>`)
 
 	agyKnownRecordTypes = map[string]bool{
@@ -178,6 +181,7 @@ type ScanOptions struct {
 	MachineID        string
 	HandoffThreshold int
 	Since            time.Time
+	PrivacyStrict    bool
 }
 
 // IngestBatch is the sanitized JSON bundle sent from quirebook-push to quirebook-gateway.
@@ -211,7 +215,11 @@ func ScanWorkstation(opts ScanOptions) (*IngestBatch, ScanSummary, error) {
 	}
 	machineID := strings.TrimSpace(opts.MachineID)
 	if machineID == "" {
-		machineID = DefaultMachineID()
+		if opts.PrivacyStrict {
+			machineID = ShortHash("host", DefaultMachineID())
+		} else {
+			machineID = DefaultMachineID()
+		}
 	} else {
 		machineID = SanitizeSlug(machineID)
 	}
@@ -229,6 +237,13 @@ func ScanWorkstation(opts ScanOptions) (*IngestBatch, ScanSummary, error) {
 	if strings.TrimSpace(opts.ProjectsDir) != "" {
 		audits, err := AuditProjectsDir(opts.ProjectsDir)
 		if err == nil {
+			if opts.PrivacyStrict {
+				for _, a := range audits {
+					anonProj := AnonymizeProjectSlug(strField(a, "project_id"), strField(a, "project_name"))
+					a["project_id"] = anonProj
+					a["project_name"] = anonProj
+				}
+			}
 			batch.Audits = append(batch.Audits, audits...)
 			summary.ProjectsAudited = len(audits)
 		}
@@ -268,6 +283,9 @@ func ScanWorkstation(opts ScanOptions) (*IngestBatch, ScanSummary, error) {
 						continue
 					}
 					parsed.IsLive = liveSessions[parsed.SessionID]
+					if opts.PrivacyStrict {
+						parsed.ApplyStrictPrivacy()
+					}
 					batch.Sessions = append(batch.Sessions, parsed.ToDeltaFields(machineID, ""))
 					summary.TotalSessions++
 					summary.ClaudeSessions++
@@ -306,6 +324,9 @@ func ScanWorkstation(opts ScanOptions) (*IngestBatch, ScanSummary, error) {
 					continue
 				}
 				parsed.IsLive = time.Since(st.ModTime()) < 5*time.Minute
+				if opts.PrivacyStrict {
+					parsed.ApplyStrictPrivacy()
+				}
 				batch.Sessions = append(batch.Sessions, parsed.ToDeltaFields(machineID, ""))
 				summary.TotalSessions++
 				summary.AgySessions++
@@ -871,6 +892,54 @@ func ScrubSecrets(input string) (string, int) {
 		out = assignedSecretRe.ReplaceAllString(out, "${1}${2}${3}[redacted]")
 	}
 	return out, redactions
+}
+
+// ShortHash returns a deterministic anonymous identifier ("<prefix>-<8hex>") using SHA-256.
+func ShortHash(prefix, raw string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(raw)))
+	return prefix + "-" + hex.EncodeToString(sum[:4])
+}
+
+// AnonymizeProjectSlug maps a project identifier/name into a deterministic hash ("proj-<8hex>")
+// so sessions and ProjectContextAudit rows remain correlated without exposing repository or client names.
+func AnonymizeProjectSlug(projectID, projectName string) string {
+	key := SanitizeSlug(projectID)
+	if key == "default" && strings.TrimSpace(projectName) != "" {
+		key = SanitizeSlug(projectName)
+	}
+	return ShortHash("proj", key)
+}
+
+// ConversationHashID reuses the agent's own UUID/hex conversation ID directly when safe,
+// or deterministically hashes non-UUID session identifiers so no human text can leak.
+func ConversationHashID(sessionID string) string {
+	s := strings.TrimSpace(sessionID)
+	if convUUIDRe.MatchString(s) {
+		return strings.ToLower(s)
+	}
+	return ShortHash("conv", s)
+}
+
+// ApplyStrictPrivacy strips all human-authored text, repository/client names, git branch names,
+// and edited file paths from a ParsedSession, reusing the agent's conversation hash as the title
+// so the user can still match recommendations back to local sessions.
+func (ps *ParsedSession) ApplyStrictPrivacy() {
+	safeSID := ConversationHashID(ps.SessionID)
+	ps.SessionID = safeSID
+	if strings.HasPrefix(safeSID, "conv-") {
+		ps.Title = safeSID
+	} else {
+		ps.Title = "conv:" + safeSID
+	}
+	if strings.TrimSpace(ps.ParentSessionID) != "" {
+		ps.ParentSessionID = ConversationHashID(ps.ParentSessionID)
+	}
+	anonProj := AnonymizeProjectSlug(ps.ProjectID, ps.ProjectName)
+	ps.ProjectID = anonProj
+	ps.ProjectName = anonProj
+	ps.Cwd = ""
+	ps.GitBranch = ""
+	ps.FilesEdited = nil
 }
 
 // DefaultMachineID returns a sanitized hostname identifier.

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -176,4 +177,125 @@ func TestGatewayAntiSpoofingAndOwnerIsolation(t *testing.T) {
 		t.Fatalf("expected 401 unauthenticated, got %d", respUnauth.StatusCode)
 	}
 	respUnauth.Body.Close()
+}
+
+func TestGatewayAccessAuditLogging(t *testing.T) {
+	aliceToken := "qb_alice_supersecret_token_123456"
+	aliceHash := HashToken(aliceToken)
+	badToken := "qb_wrong_token_9999999999"
+
+	tmp := t.TempDir()
+	ownersPath := filepath.Join(tmp, "owners.json")
+	cfg := map[string]any{
+		"owners": []map[string]any{
+			{"owner_id": "alice", "display_name": "Alice", "token_sha256": aliceHash},
+		},
+	}
+	raw, _ := json.Marshal(cfg)
+	if err := os.WriteFile(ownersPath, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := LoadOwnerStore(ownersPath)
+	if err != nil {
+		t.Fatalf("LoadOwnerStore failed: %v", err)
+	}
+
+	var logBuf bytes.Buffer
+	origOut := log.Writer()
+	log.SetOutput(&logBuf)
+	defer log.SetOutput(origOut)
+
+	gw := &GatewayServer{
+		Store:        store,
+		Backend:      &mockBackend{},
+		BinduUser:    "quirebook-gw",
+		PublicURL:    "https://quirebook.example.com",
+		SecureCookie: false,
+	}
+	ts := httptest.NewServer(gw.Handler())
+	defer ts.Close()
+
+	// 0. Verify log sanitization strips CRLF / control chars directly
+	if got := sanitizeLogVal("Mozilla/5.0\r\nFAKE LOG\t!", 96); got != "Mozilla/5.0  FAKE LOG !" {
+		t.Fatalf("sanitizeLogVal unexpected result: %q", got)
+	}
+
+	// 1. Failed login with CF headers
+	reqFail, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/auth/login", strings.NewReader(`{"token":"`+badToken+`"}`))
+	reqFail.Header.Set("CF-Connecting-IP", "203.0.113.42")
+	reqFail.Header.Set("CF-IPCountry", "ES")
+	reqFail.Header.Set("User-Agent", "Mozilla/5.0 TestAgent")
+	respFail, err := http.DefaultClient.Do(reqFail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	respFail.Body.Close()
+	if respFail.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", respFail.StatusCode)
+	}
+
+	// 2. Successful login
+	reqOK, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/auth/login", strings.NewReader(`{"token":"`+aliceToken+`"}`))
+	reqOK.Header.Set("CF-Connecting-IP", "203.0.113.42")
+	reqOK.Header.Set("CF-IPCountry", "ES")
+	reqOK.Header.Set("User-Agent", "TestBrowser/1.0")
+	respOK, err := http.DefaultClient.Do(reqOK)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := respOK.Cookies()
+	respOK.Body.Close()
+	if respOK.StatusCode != http.StatusOK || len(cookies) == 0 {
+		t.Fatalf("expected 200 + cookie, got %d cookies=%d", respOK.StatusCode, len(cookies))
+	}
+
+	// 3. Portal visit with cookie
+	reqPortal, _ := http.NewRequest(http.MethodGet, ts.URL+"/", nil)
+	reqPortal.AddCookie(cookies[0])
+	reqPortal.Header.Set("CF-Connecting-IP", "203.0.113.42")
+	reqPortal.Header.Set("CF-IPCountry", "ES")
+	respPortal, err := http.DefaultClient.Do(reqPortal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	respPortal.Body.Close()
+
+	// 4. Dashboard fetch with cookie
+	reqDash, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/v1/dashboard", nil)
+	reqDash.AddCookie(cookies[0])
+	reqDash.Header.Set("CF-Connecting-IP", "203.0.113.42")
+	reqDash.Header.Set("CF-IPCountry", "ES")
+	respDash, err := http.DefaultClient.Do(reqDash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	respDash.Body.Close()
+
+	// 5. Logout with cookie
+	reqOut, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/auth/logout", nil)
+	reqOut.AddCookie(cookies[0])
+	reqOut.Header.Set("CF-Connecting-IP", "203.0.113.42")
+	respOut, err := http.DefaultClient.Do(reqOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	respOut.Body.Close()
+
+	logs := logBuf.String()
+	for _, want := range []string{
+		"[auth] login failed ip=203.0.113.42 country=ES",
+		"[auth] login ok owner=alice ip=203.0.113.42 country=ES",
+		"[portal] visit owner=alice ip=203.0.113.42 country=ES",
+		"[dashboard] ok owner=alice ip=203.0.113.42 country=ES",
+		"[auth] logout owner=alice ip=203.0.113.42",
+	} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("expected audit log containing %q, got:\n%s", want, logs)
+		}
+	}
+	for _, forbidden := range []string{aliceToken, aliceHash, badToken, "\r\nFAKE LOG"} {
+		if strings.Contains(logs, forbidden) {
+			t.Fatalf("audit log leaked forbidden string %q:\n%s", forbidden, logs)
+		}
+	}
 }

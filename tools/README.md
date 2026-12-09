@@ -64,12 +64,18 @@ Add a single HTTP route in your Cloudflare Tunnel pointing `https://quirebook.ex
 
 ```bash
 # 1. Inspect locally first (zero network traffic)
-./quirebook-push --projects-dir ~/projects --dry-run
+#    Use --privacy-strict (or QUIREBOOK_PRIVACY_STRICT=1) for zero-text anonymous mode:
+#    - Reuses the agent's conversation UUID/hash as title (0 prompt text)
+#    - Hashes project names & hostname deterministically (proj-<hash>, host-<hash>)
+#    - Omits git branches and edited file paths completely
+./quirebook-push --privacy-strict --projects-dir ~/projects --dry-run --print-json
 
 # 2. Push redacted FinOps deltas to your isolated Bindu namespace
 export QUIREBOOK_GATEWAY_URL="https://quirebook.example.com"
 export QUIREBOOK_TOKEN="qb_alice_..."
-./quirebook-push --projects-dir ~/projects
+./quirebook-push --privacy-strict --projects-dir ~/projects
 ```
+
+*(Omit `--privacy-strict` if you want readable repository names, git branches, scrubbed session titles, and concurrent file-edit conflict detection across your own live sessions.)*
 
 Then open `https://quirebook.example.com` in your browser and sign in with your personal token to view **only your own** sessions, FinOps spend, counterfactual handoff savings, fixed-context audits, and alerts.

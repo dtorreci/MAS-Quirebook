@@ -48,9 +48,12 @@ func main() {
 	claudeDir := flag.String("claude-dir", defaultClaude, "Path to local Claude Code directory (~/.claude)")
 	agyDir := flag.String("agy-dir", defaultAgy, "Path to local Agy / Antigravity brain directory")
 	projectsDir := flag.String("projects-dir", "", "Optional root folder of git repos to audit fixed-context files (AGENTS.md, CLAUDE.md, GEMINI.md, MEMORY.md)")
-	machineID := flag.String("machine", scanner.DefaultMachineID(), "Logical machine label (defaults to sanitized hostname)")
+	machineID := flag.String("machine", "", "Logical machine label (defaults to sanitized hostname, or host-<hash> in --privacy-strict)")
 	handoffAt := flag.Int("handoff-at", scanner.DefaultHandoffAt, "Context token threshold for counterfactual handoff simulation")
 	sinceHours := flag.Int("since-hours", 0, "Only include sessions modified within the last N hours (0 = all)")
+	defaultStrict := strings.EqualFold(strings.TrimSpace(os.Getenv("QUIREBOOK_PRIVACY_STRICT")), "1") ||
+		strings.EqualFold(strings.TrimSpace(os.Getenv("QUIREBOOK_PRIVACY_STRICT")), "true")
+	privacyStrict := flag.Bool("privacy-strict", defaultStrict, "Zero-text anonymous mode: reuse agent conversation hash as title, hash project names & hostname, omit git branches and edited file paths (or env QUIREBOOK_PRIVACY_STRICT=1)")
 	dryRun := flag.Bool("dry-run", false, "Scan locally and print summary without sending anything over the network")
 	printJSON := flag.Bool("print-json", false, "With --dry-run, print the exact JSON payload that would be uploaded")
 	insecure := flag.Bool("insecure", false, "Skip TLS certificate verification (local dev only)")
@@ -70,6 +73,7 @@ func main() {
 		MachineID:        *machineID,
 		HandoffThreshold: *handoffAt,
 		Since:            since,
+		PrivacyStrict:    *privacyStrict,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "scan failed: %v\n", err)
@@ -82,7 +86,11 @@ func main() {
 	fmt.Printf("  Projects audited: %d\n", sum.ProjectsAudited)
 	fmt.Printf("  Est. spend:       $%.2f  |  Counterfactual handoff savings: $%.2f\n", sum.TotalCostUSD, sum.TotalSavingsUSD)
 	fmt.Printf("  Secrets scrubbed: %d  |  Format drift alerts: %d\n", sum.TotalRedactions, sum.FormatDriftCount)
-	fmt.Printf("  Privacy check:    0 raw transcripts included (numeric/structural telemetry + redacted titles only)\n")
+	if *privacyStrict {
+		fmt.Printf("  Privacy mode:     STRICT (0 prompt text, 0 repo/branch/file names, 0 hostname; agent conversation hash reused)\n")
+	} else {
+		fmt.Printf("  Privacy mode:     standard (0 raw transcripts; pass --privacy-strict to anonymize titles, repos, branches, files & hostname)\n")
+	}
 
 	if *dryRun {
 		if *printJSON {

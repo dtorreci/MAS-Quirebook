@@ -706,11 +706,13 @@ async function loadDashboard() {
   const origin = window.location.origin;
   document.getElementById('cli-snippet').textContent =
     '# 1. Preview locally first (zero network traffic)\n' +
-    'quirebook-push --projects-dir ~/projects --dry-run\n\n' +
-    '# 2. Push redacted FinOps deltas to your isolated Bindu partition\n' +
+    '#    Add --privacy-strict to reuse agent conversation UUIDs (0 prompts, 0 repo/branch/file names, 0 hostname)\n' +
+    'quirebook-push --privacy-strict --projects-dir ~/projects --dry-run --print-json\n\n' +
+    '# 2. Push telemetry to your isolated Bindu partition\n' +
     'export QUIREBOOK_GATEWAY_URL="' + origin + '"\n' +
     'export QUIREBOOK_TOKEN="<your-personal-token>"\n' +
-    'quirebook-push --projects-dir ~/projects';
+    'quirebook-push --privacy-strict --projects-dir ~/projects\n\n' +
+    '# (Omit --privacy-strict if you prefer readable repo names, branches & scrubbed titles)';
 }
 
 function renderTipsInto(targetId, tips) {
