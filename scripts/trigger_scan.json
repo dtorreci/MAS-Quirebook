@@ -1,0 +1,26 @@
+{
+  "exported_at": "2026-12-09T18:06:00Z",
+  "message_types": [
+    "AgentSessionScanRequest"
+  ],
+  "messages": [
+    {
+      "$group": "defaultGroup",
+      "$id": "quirebook-manual-scan-001",
+      "$producer": "quirebook-cli",
+      "$type": "AgentSessionScanRequest",
+      "$user": "dtorreci",
+      "$when": "2026-12-09T18:06:00Z",
+      "$where": {
+        "locagram": "/"
+      },
+      "fields": {
+        "scan_id": "manual-scan-001",
+        "handoff_threshold_tokens": 200000
+      }
+    }
+  ],
+  "metadata": {
+    "message_count": 1
+  }
+}
