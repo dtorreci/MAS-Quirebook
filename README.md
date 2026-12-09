@@ -1,30 +1,47 @@
-# MAS-Quirebook — Sovereign Coding-Agent Governance, Handoff & FinOps MAS
+# MAS-Quirebook — Live Cost, Conflict & Handoff Control for Coding Agents
 
-**Reinventing [`bitnash-labs/quirebook`](https://github.com/bitnash-labs/quirebook) as a vendor-agnostic, real-time, sovereign Multi-Agent System on Bindu Sovereign AI Fabric (`v0.52.520`).**
+**A real-time, vendor-agnostic reinvention of [`bitnash-labs/quirebook`](https://github.com/bitnash-labs/quirebook) built on Bindu (`v0.52.520`).**
 
-> **Status:** Architectural Release v1.0.0 — 100% offline-validated against `bindu-studio v0.52.520` (`message-types`, `cel-reactor` + 9 in-process dry-runs, `semantic-ai-reactor`, `dashboard`, `go test ./...`, `plugin doctor --strict`, and `solution validate --strict`).
+> **In plain English:** If you code with terminal AI assistants like **Claude Code** or **Antigravity (Agy)**, your work quickly scatters across dozens of sessions: context windows balloon past 200k tokens, cache misses waste money, and two sessions accidentally edit the same file.
+>
+> **MAS-Quirebook** watches your local coding sessions automatically, calculates how much money you would save by starting a fresh session (*handoff*), flags concurrent file edits in real time, measures the hidden token cost of your `AGENTS.md`/`CLAUDE.md` files, summarizes sessions using **any AI model** (Google Gemini, local Ollama, etc.), and gives your team live dashboards and a shared Kanban board — **without ever storing or sharing your raw chat transcripts**.
 
----
+![Multi-Agent Sessions & Handoff Radar](docs/img/01-today-sessions.svg)
 
-## 1. Why Reinvent Quirebook on Bindu?
-
-The original `quirebook` is an exemplary local-first Python tool for Claude Code sessions, but it hits structural ceilings when moving to **teams, heterogeneous coding agents, and real-time governance**:
-- Coupled to a single vendor's undocumented `.jsonl` format and `claude -p` cloud summarization.
-- Passive polling (30s UI refresh, 10m Git sync, HTTP polling across machines).
-- State split across four mutable silos (`index.db`, `state.db`, config JSONs, and a Git branch using timestamp Last-Write-Wins).
-
-**MAS-Quirebook** re-architects the domain around Bindu's **Event-Driven Horn Clause Contract ($P_1 \land P_2 \dots \rightarrow Q$)** and **Deterministic Sandwich (`Go BPR / CEL -> Sovereign Local AI -> CEL`)**:
-
-- **Zero Loose Binaries (`bindu-quirebook-plugin`, pure-Go BPR Plugin):** Streams coding-agent JSONL logs (native **Claude Code** + **Agy / Antigravity CLI** parsers) skipping heavy blobs unread, tracks **schema drift** (`FormatDriftAlert`), simulates **counterfactual handoff savings & reread breakeven**, audits **fixed-context token tax** (`AGENTS.md`/`CLAUDE.md`/`GEMINI.md`/`MEMORY.md`), scrubs secrets deterministically (`[redacted]`, including Google AI Studio `AQ.` keys), and includes a unit-tested **Zero-Leak Fixture Anonymizer**.
-- **Digital Twins over the Bindu Mesh (`retentionValue: 1`):** `AgentSessionTwin@1.0.0` (`$producer = session_id`), `ProjectContextAudit@1.0.0` (`$producer = project_id`), `SanitizedKnowledgeCard@1.0.0`, and `WorkCardTwin@1.0.0` (`$producer = card_id`) replace Git LWW merges with immutable ledger provenance and native mesh RBAC.
-- **Zero-AI Sub-Millisecond Governance Gates (`poc_cel_reactor_config.json`):** 10 compiled Google CEL reactors covering **real-time multi-session file conflict detection**, **FinOps handoff advisories**, **schema drift alerts**, the **stricter-only sharing policy lattice** (`off < review < auto`), **human-in-the-loop Kanban proposals** (AI never mutates the board), **WIP limit checks**, and **delayed 14-day stale-session timers**.
-- **Model-Agnostic Perceptual AI (`poc_semantic_reactor_config.json` + `poc_semantic_reactor_config.gemini.json`):** Summaries can be generated with **Google Gemini** (`gemini-3.5-flash-lite`), **local sovereign Ollama** (`qwen2.5-coder:0.5b`), or **any OpenAI-compatible LLM/SLM** (vLLM, LM Studio, OpenAI, Groq, OpenRouter, etc.) — just specify `api_endpoint`, `api_key_secret` (`secret:<VAULT_KEY>`), and `model_id`.
-- **7 Native Bindu Console Dashboards (`poc_dashboards.json`):** Multi-Agent Sessions, FinOps & Counterfactual Savings, Fixed-Context Token Tax Audit, Live File Conflict Radar, Mesh WorkBoard Kanban, Federated Knowledge Cards, and Schema Drift Sentinel.
-- **Reusable Patterns for `/solutions`:** Documented in [`docs/QUIREBOOK_PATTERNS_FOR_BINDU.md`](./docs/QUIREBOOK_PATTERNS_FOR_BINDU.md) with a live context-weight audit script [`scripts/audit_solutions_context.sh`](./scripts/audit_solutions_context.sh).
+> **Status:** Release v1.0.0 — live-verified on `bindu-studio v0.52.520` (47 real Agy sessions + 12 repositories scanned in 0.32s, live Gemini 3.5 Flash Lite summarization verified, and 100% offline preflight validation passing).
 
 ---
 
-## 2. End-to-End Event DAG
+## 1. Why Rebuild Quirebook on Bindu?
+
+The original [`quirebook`](https://github.com/bitnash-labs/quirebook) is a great local-first Python tool for Claude Code, and we share its core philosophy (local sovereignty, zero SaaS lock-in, and keeping AI strictly as a helper). Rebuilding it on **Bindu** lifts three structural ceilings as soon as you move beyond one developer and one tool:
+
+1. **Works across multiple coding agents:** Not locked to Claude Code's `.jsonl` format or Anthropic's `claude -p`. Reads **Claude Code** and **Agy / Antigravity** side by side (and is straightforward to extend to Gemini CLI or Codex), while letting **any model** (Google Gemini, local Ollama, vLLM, OpenAI…) write the summaries.
+2. **Real-time events instead of polling & Git hacks:** Replaces 30-second UI polling, 10-minute Git sync loops, and four separate local stores (`index.db`, `state.db`, JSON configs, and a Git branch) with one append-only event log and instant reactive rules (`< 300 µs`).
+3. **AI kept strictly on a leash:** Regular deterministic code handles parsing, secret redaction, cost math, conflict detection, sharing privacy rules, and Kanban WIP limits. The AI model **only** extracts a structured JSON summary from an already-redacted transcript — it never decides workflow or mutates board state.
+
+---
+
+## 2. Plain-English Glossary (60-Second Primer)
+
+New to Bindu or multi-agent systems? Here is every technical term used below, translated into everyday engineering language:
+
+| Term | Plain-English meaning |
+| :--- | :--- |
+| **Bindu** | A local-first event platform (runs on your machine or edge box) where small, independent rules react to typed JSON events in real time. |
+| **BPR Plugin (`bindu-quirebook-plugin`)** | A self-contained Go module managed by Bindu that reads local coding-agent log files, strips secrets (`[redacted]`), and emits clean events onto the bus. |
+| **CEL Reactor** | A tiny, fast `if → then` rule written in Google CEL (no AI, runs in microseconds) that filters, calculates, validates, or triggers the next event. |
+| **Semantic AI Reactor** | A tightly constrained LLM call (Gemini, Ollama, etc.) that must return a strict JSON schema. Its only job is reading text and extracting structured facts — never routing or deciding actions. |
+| **Digital Twin (`retention=1`)** | The latest known snapshot of a single entity (one coding session, one repository, or one Kanban card) kept in Bindu's event log. |
+| **Zero-RAG SQL** | Checking recent state via a direct SQL query on Bindu's local event log (`v_messages`) — faster, cheaper, and 100% deterministic compared to vector databases / RAG. |
+| **Handoff & Counterfactual Savings** | Starting a clean new session from a compact summary instead of dragging 200k+ tokens forward. We replay your real token history to calculate what cutting at 200k *would have* saved (and how many tokens the new session can re-read before breaking even). |
+| **Fixed-Context Token Tax** | The tokens you pay on *every single turn* just from always-loaded instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `MEMORY.md`). |
+| **Stricter-Only Policy Lattice** | Your team chooses a sharing baseline (`off`, `review`, or `auto`), and any developer can choose to be *more* private locally (`off` or `review`), never less private than the team rule. |
+| **Schema Drift Sentinel** | Upstream coding tools change their undocumented log formats over time; instead of crashing, the parser counts unknown/broken lines and raises an alert (`FormatDriftAlert`). |
+
+---
+
+## 3. How Events Flow (End-to-End DAG)
 
 ```mermaid
 flowchart TD
@@ -48,7 +65,7 @@ flowchart TD
         DRIFT["FormatDriftAlert@1.0.0"]
     end
 
-    subgraph AI["Sovereign Local Perceptual AI (Ollama)"]
+    subgraph AI["Model-Agnostic Perceptual AI (Gemini / Ollama / Any LLM)"]
         SUM_AI["quirebook-session-summarizer<br/>Constrained Ground-Term Extractor"]
         VERD["SessionSummaryVerdict@1.0.0<br/>(local only)"]
     end
@@ -92,7 +109,7 @@ flowchart TD
     TWIN & AUDIT & CONF & HAND & DRIFT & WC & KC -.-> DASH
 ```
 
-### 2.1 The Bindu Deterministic Sandwich (`Deterministic → AI → Deterministic`)
+### 3.1 The Bindu Deterministic Sandwich (`Deterministic → AI → Deterministic`)
 
 Notice that the event graph above is **not** an LLM-orchestrated chain where a model decides what to call next. Every single decision boundary in **MAS-Quirebook** follows Bindu's **Deterministic Sandwich** architecture:
 
@@ -111,7 +128,7 @@ Because every transition is a flat, typed Horn Clause ($P_1 \land P_2 \dots \rig
 
 ---
 
-## 3. Repository Artifact Inventory
+## 4. Repository Artifact Inventory
 
 | Bindu Level | File | Description |
 | :--- | :--- | :--- |
@@ -126,7 +143,7 @@ Because every transition is a flat, typed Horn Clause ($P_1 \land P_2 \dots \rig
 
 ---
 
-## 4. Model-Agnostic Summarization (Gemini, Ollama, or Any Model)
+## 5. Model-Agnostic Summarization (Gemini, Ollama, or Any Model)
 
 `quirebook-session-summarizer` is **not tied to any single AI vendor**. You can run session summaries with **Google Gemini**, **local Ollama**, or **any OpenAI-compatible `/chat/completions` model** simply by specifying three fields in your Semantic AI Reactor config (`poc_semantic_reactor_config.json` or `poc_semantic_reactor_config.gemini.json`):
 
@@ -140,7 +157,7 @@ Because every transition is a flat, typed Horn Clause ($P_1 \land P_2 \dots \rig
 
 ---
 
-## 5. Offline Validation, Context Audit & Deployment
+## 6. Offline Validation, Context Audit & Deployment
 
 ```bash
 # 1. Full offline Preflight Validation Gate (zero cluster mutation)
@@ -155,13 +172,13 @@ Because every transition is a flat, typed Horn Clause ($P_1 \land P_2 \dots \rig
 
 ---
 
-## 6. Bindu Console Dashboards Gallery & Column Reference
+## 7. Bindu Console Dashboards Gallery & Column Reference
 
 All 7 dashboards are declaratively defined in [`poc_dashboards.json`](./poc_dashboards.json) with self-documenting column headers. Below is each dashboard preview (rendered from real verified Agy + `~/solutions` + Gemini / CEL outputs) together with its **column-by-column hint guide**.
 
 ---
 
-### 6.1 Multi-Agent Sessions & Handoff Radar (`quirebook-today-sessions`)
+### 7.1 Multi-Agent Sessions & Handoff Radar (`quirebook-today-sessions`)
 
 ![Multi-Agent Sessions & Handoff Radar](docs/img/01-today-sessions.svg)
 
@@ -182,7 +199,7 @@ All 7 dashboards are declaratively defined in [`poc_dashboards.json`](./poc_dash
 
 ---
 
-### 6.2 Spend & Counterfactual Handoff Savings by Project (`quirebook-finops-by-project`)
+### 7.2 Spend & Counterfactual Handoff Savings by Project (`quirebook-finops-by-project`)
 
 ![Spend & Counterfactual Handoff Savings by Project](docs/img/02-finops-by-project.svg)
 
@@ -194,7 +211,7 @@ All 7 dashboards are declaratively defined in [`poc_dashboards.json`](./poc_dash
 
 ---
 
-### 6.3 Fixed Context Token Tax Audit (`quirebook-fixed-context-audit`)
+### 7.3 Fixed Context Token Tax Audit (`quirebook-fixed-context-audit`)
 
 ![Fixed Context Token Tax Audit](docs/img/03-fixed-context-audit.svg)
 
@@ -209,7 +226,7 @@ All 7 dashboards are declaratively defined in [`poc_dashboards.json`](./poc_dash
 
 ---
 
-### 6.4 Real-Time Multi-Session File Conflict Radar (`quirebook-conflict-radar`)
+### 7.4 Real-Time Multi-Session File Conflict Radar (`quirebook-conflict-radar`)
 
 ![Real-Time Multi-Session File Conflict Radar](docs/img/04-conflict-radar.svg)
 
@@ -225,7 +242,7 @@ All 7 dashboards are declaratively defined in [`poc_dashboards.json`](./poc_dash
 
 ---
 
-### 6.5 Mesh WorkBoard Kanban & WIP Guard (`quirebook-workboard-kanban`)
+### 7.5 Mesh WorkBoard Kanban & WIP Guard (`quirebook-workboard-kanban`)
 
 ![Mesh WorkBoard Kanban & WIP Guard](docs/img/05-workboard-kanban.svg)
 
@@ -242,7 +259,7 @@ All 7 dashboards are declaratively defined in [`poc_dashboards.json`](./poc_dash
 
 ---
 
-### 6.6 Federated Sanitized Knowledge Cards (`quirebook-knowledge-cards`)
+### 7.6 Federated Sanitized Knowledge Cards (`quirebook-knowledge-cards`)
 
 ![Federated Sanitized Knowledge Cards](docs/img/06-knowledge-cards.svg)
 
@@ -259,7 +276,7 @@ All 7 dashboards are declaratively defined in [`poc_dashboards.json`](./poc_dash
 
 ---
 
-### 6.7 Schema Drift Sentinel & Format Health (`quirebook-format-health`)
+### 7.7 Schema Drift Sentinel & Format Health (`quirebook-format-health`)
 
 ![Schema Drift Sentinel & Format Health](docs/img/07-format-health.svg)
 
