@@ -48,6 +48,14 @@ const portalHTML = `<!DOCTYPE html>
   .badge.green { background: rgba(52, 211, 153, 0.14); color: var(--green); border-color: rgba(52, 211, 153, 0.35); }
   .badge.amber { background: rgba(251, 191, 36, 0.14); color: var(--amber); border-color: rgba(251, 191, 36, 0.35); }
   .badge.red   { background: rgba(248, 113, 113, 0.14); color: var(--red); border-color: rgba(248, 113, 113, 0.35); }
+  .badge-link {
+    cursor: pointer; text-decoration: none; transition: transform .12s, background .15s;
+  }
+  .badge-link:hover {
+    background: rgba(251, 191, 36, 0.28);
+    border-color: var(--amber);
+    transform: translateY(-1px);
+  }
   .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   button {
     cursor: pointer; font: inherit; font-size: 12px; font-weight: 600;
@@ -56,6 +64,7 @@ const portalHTML = `<!DOCTYPE html>
   }
   button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
   button.active-toggle { background: rgba(56, 189, 248, 0.18); border-color: var(--accent); color: var(--accent); }
+  button.mini { padding: 4px 8px; font-size: 11px; border-radius: 6px; }
   button:hover { filter: brightness(1.1); }
 
   main { max-width: 1420px; margin: 0 auto; padding: 16px 20px; }
@@ -138,9 +147,28 @@ const portalHTML = `<!DOCTYPE html>
   }
   .link-btn:hover { text-decoration: underline; filter: none; }
 
+  /* Handoff Explainer Banner */
+  .explainer {
+    padding: 12px 16px;
+    background: rgba(2, 132, 199, 0.08);
+    border-bottom: 1px solid var(--border);
+    font-size: 12.5px;
+    color: var(--text);
+  }
+  .explainer strong { color: #bae6fd; }
+  .explainer-steps {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px; margin-top: 10px;
+  }
+  .step-box {
+    background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 11px; font-size: 11.5px; color: var(--muted);
+  }
+  .step-box b { display: block; color: var(--text); font-size: 12px; margin-bottom: 3px; }
+
   /* Actionable Savings Playbook */
   .tips { display: flex; flex-direction: column; gap: 8px; padding: 11px 14px; }
-  .tips-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; padding: 14px; }
+  .tips-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; padding: 14px; }
   .tip {
     display: flex; align-items: flex-start; gap: 10px;
     padding: 9px 11px; border-radius: 9px;
@@ -150,8 +178,8 @@ const portalHTML = `<!DOCTYPE html>
   .tip.good { border-left: 3px solid var(--green); }
   .tip.crit { border-left: 3px solid var(--red); }
   .tip-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
-  .tip-body { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
-  .tip-impact { font-size: 11px; font-weight: 700; color: var(--green); margin-top: 4px; }
+  .tip-body { font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.42; }
+  .tip-impact { font-size: 11px; font-weight: 700; color: var(--green); margin-top: 5px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
   .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
@@ -159,10 +187,16 @@ const portalHTML = `<!DOCTYPE html>
   th { color: var(--muted); font-weight: 600; font-size: 11px; white-space: nowrap; background: rgba(15, 23, 42, 0.6); }
   tr:last-child td { border-bottom: none; }
   tr:hover td { background: rgba(56, 189, 248, 0.04); }
+  tr.row-highlight td {
+    background: rgba(251, 191, 36, 0.16) !important;
+    border-top: 1px solid var(--amber);
+    border-bottom: 1px solid var(--amber);
+    transition: background 0.4s ease;
+  }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
   .title-cell { max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .reason-cell { max-width: 360px; font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+  .reason-cell { max-width: 340px; font-size: 11.5px; color: var(--muted); line-height: 1.38; }
   .empty { padding: 18px; color: var(--muted); font-size: 12.5px; text-align: center; }
 
   .bars { padding: 11px 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -310,8 +344,16 @@ const portalHTML = `<!DOCTYPE html>
     <div id="tab-handoffs" class="bento-col hidden">
       <div class="section">
         <div class="section-head">
-          <h2>Actionable Cost-Saving Playbook (Deterministic FinOps Analysis)</h2>
-          <span class="hint">Computed directly from your sessions, cache hit ratios, and fixed-context weights</span>
+          <h2>What is a Handoff Recommendation &amp; How Does It Save Money?</h2>
+          <span class="hint">Deterministic FinOps guidance — no AI guesswork</span>
+        </div>
+        <div class="explainer">
+          <strong>Why long sessions get expensive:</strong> Every turn in Claude Code or Agy resends the entire conversation history. Once a session grows past <strong>200.000 tokens</strong>, even a short pause lets the prompt cache expire — forcing a full cache rewrite on the next message. A <strong>handoff</strong> means cleanly closing that overgrown chat and continuing in a fresh session with a compact ~3.000-token summary.
+          <div class="explainer-steps">
+            <div class="step-box"><b>Step 1 · Generate compact summary</b>Click <em>Copy Handoff Prompt</em> on any session below and paste it into that chat (or run <code>/compact</code>) to extract goal, files changed, decisions, and next steps.</div>
+            <div class="step-box"><b>Step 2 · Start a fresh session</b>Open a brand-new chat in the same repo and paste that ~3k-token summary instead of carrying 200k+ tokens of old tool outputs.</div>
+            <div class="step-box"><b>Step 3 · Check the Re-read Budget</b>The <em>Re-read Budget</em> column tells you how many tokens of code the new session can re-read while still coming out ahead in net USD savings.</div>
+          </div>
         </div>
         <div class="tips-grid" id="full-tips-wrap"></div>
       </div>
@@ -319,7 +361,7 @@ const portalHTML = `<!DOCTYPE html>
       <div class="section">
         <div class="section-head">
           <h2>Sessions Advised for Handoff (Bindu CEL &ldquo;quirebook-handoff-advisor&rdquo;)</h2>
-          <span class="hint">Start a fresh session with a ~3.000-token summary before context &amp; cache rewrites compound</span>
+          <span class="hint">Click any &ldquo;Advised &nearr;&rdquo; badge in Sessions to jump straight to its row here</span>
         </div>
         <div class="table-wrap" id="handoffs-wrap"></div>
       </div>
@@ -329,7 +371,7 @@ const portalHTML = `<!DOCTYPE html>
     <div id="tab-sessions" class="section hidden">
       <div class="section-head">
         <h2>All Multi-Agent Sessions &amp; Handoff Radar</h2>
-        <span class="hint">Hover headers for metric definitions · Locale: <span id="locale-tag"></span></span>
+        <span class="hint">Click any amber &ldquo;Advised &nearr;&rdquo; badge to jump directly to its recommendation · Locale: <span id="locale-tag"></span></span>
       </div>
       <div class="filter-bar">
         <input type="search" id="session-search" placeholder="Filter by project, title, or provider..." oninput="renderFullSessions()" />
@@ -390,6 +432,7 @@ const dec1Fmt = new Intl.NumberFormat(userLocale, { minimumFractionDigits: 1, ma
 const dec2Fmt = new Intl.NumberFormat(userLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 let lastData = null;
+let currentHandoffs = [];
 let currentTab = 'overview';
 
 function esc(v) {
@@ -403,6 +446,9 @@ function fmtTS(s) {
   const d = new Date(s);
   return isNaN(d.getTime()) ? esc(s) : d.toLocaleString(userLocale, { month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' });
 }
+function rowDomId(sessionId) {
+  return 'ho-' + String(sessionId || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+}
 
 function switchTab(name) {
   currentTab = name;
@@ -411,6 +457,45 @@ function switchTab(name) {
   });
   document.querySelectorAll('#nav-tabs .tab').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tab === name);
+  });
+}
+
+function jumpToHandoff(sessionId) {
+  if (document.body.classList.contains('snapshot')) {
+    toggleSnapshot();
+  }
+  switchTab('handoffs');
+  const el = document.getElementById(rowDomId(sessionId));
+  if (!el) return;
+  document.querySelectorAll('tr.row-highlight').forEach(r => r.classList.remove('row-highlight'));
+  el.classList.add('row-highlight');
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => el.classList.remove('row-highlight'), 3200);
+}
+
+function copyHandoffPrompt(idx, btn) {
+  const r = currentHandoffs[idx];
+  if (!r) return;
+  const promptText =
+    'We are handing off this session ("' + (r.title || r.session_id) + '" in project "' + (r.project_name || 'workspace') +
+    '", currently at ' + fmtInt(r.context_tokens) + ' tokens) to a fresh conversation to avoid repeated full-context cache rewrites.\n\n' +
+    'Please produce a concise handoff note (<= 250 lines, ~3.000 tokens max) with:\n' +
+    '1. Goal & current status\n' +
+    '2. Concrete changes completed & exact file paths modified\n' +
+    '3. Key architectural decisions, constraints, and errors already solved\n' +
+    '4. Exact next steps and any open questions so a fresh session can resume immediately without re-reading old logs.';
+  navigator.clipboard.writeText(promptText).then(() => {
+    const prev = btn.textContent;
+    btn.textContent = 'Copied!';
+    btn.style.borderColor = 'var(--green)';
+    btn.style.color = 'var(--green)';
+    setTimeout(() => {
+      btn.textContent = prev;
+      btn.style.borderColor = '';
+      btn.style.color = '';
+    }, 1800);
+  }).catch(() => {
+    window.prompt('Copy this handoff prompt:', promptText);
   });
 }
 
@@ -454,21 +539,26 @@ async function logout() {
   document.getElementById('login-view').classList.remove('hidden');
 }
 
-function buildRecommendations(data) {
+function buildRecommendations(data, handoffs) {
   const tips = [];
   const sessions = data.sessions || [];
   const audits = data.context_audits || [];
   const conflicts = data.conflicts || [];
-  const handoffSessions = sessions.filter(s => Number(s.handoff_rec) > 0);
-  const totalSave = handoffSessions.reduce((acc, s) => acc + Math.max(0, Number(s.est_savings_usd || 0)), 0);
+  const totalSave = handoffs.reduce((acc, s) => acc + Math.max(0, Number(s.estimated_savings_usd || 0)), 0);
 
-  if (handoffSessions.length > 0) {
-    const top = [...handoffSessions].sort((a, b) => Number(b.est_savings_usd || 0) - Number(a.est_savings_usd || 0))[0];
+  if (handoffs.length > 0) {
+    const top = [...handoffs].sort((a, b) => Number(b.estimated_savings_usd || 0) - Number(a.estimated_savings_usd || 0))[0];
+    const brk = Number(top.reread_breakeven_tokens || 0);
     tips.push({
       level: 'warn',
-      title: 'Hand off ' + fmtInt(handoffSessions.length) + ' overgrown session(s) (>= 200k tokens)',
-      body: 'Biggest win: "' + (top.project_name || 'workspace') + '" (' + fmtInt(top.context_tokens) + ' tok). Summarize current state + open steps into a ~3.000-token handoff prompt and start fresh instead of paying repeated full-context cache rewrites.',
-      impact: 'Est. counterfactual savings: ' + fmtUSD(totalSave)
+      title: 'Split ' + fmtInt(handoffs.length) + ' long session(s) that crossed 200k tokens',
+      body: 'Top example: "' + (top.project_name || 'workspace') + '" reached ' + fmtInt(top.context_tokens) +
+        ' tokens. Every new prompt resends that huge history, and after a short break the cache expires and rewrites it all. ' +
+        'Ask the agent for a ~3.000-token summary and continue in a brand-new chat' +
+        (brk > 0 ? ' (the new chat can re-read up to ' + fmtInt(brk) + ' tokens and still save money).' : '.'),
+      impact: 'Potential counterfactual savings: ' + fmtUSD(totalSave),
+      actionSessionId: top.session_id,
+      actionLabel: 'Inspect "' + (top.project_name || 'session') + '" handoff \u2192'
     });
   } else if (sessions.length > 0) {
     tips.push({
@@ -485,8 +575,8 @@ function buildRecommendations(data) {
     tips.push({
       level: 'warn',
       title: 'Improve prompt cache hit on ' + fmtInt(lowCache.length) + ' session(s) (< 70 %)',
-      body: 'Lowest cache ratio: "' + (worst.project_name || 'workspace') + '" (' + fmtPct(worst.cache_pct) + '). Avoid editing always-loaded instruction files mid-session and start a new chat when switching topics or git branches.',
-      impact: 'Cache reads cost ~4x–10x less than uncached input'
+      body: 'Lowest cache ratio: "' + (worst.project_name || 'workspace') + '" (' + fmtPct(worst.cache_pct) + '). Avoid editing always-loaded instruction files mid-session and open a fresh session when switching tasks or git branches.',
+      impact: 'Cache reads cost ~4x\u201310x less than uncached input'
     });
   } else if (sessions.length > 0) {
     const avgCache = sessions.reduce((a, s) => a + Number(s.cache_pct || 0), 0) / sessions.length;
@@ -504,9 +594,9 @@ function buildRecommendations(data) {
     const excessPer100 = Math.max(0, Number(topRepo.fixed_tokens) - 2500) * 100;
     tips.push({
       level: 'crit',
-      title: 'Trim fixed context in ' + heavyRepos.map(r => r.project_name).slice(0, 2).join(', '),
-      body: '"' + topRepo.project_name + '" loads ' + fmtInt(topRepo.fixed_tokens) + ' tokens on EVERY turn (' + (topRepo.files_audited || 'AGENTS/CLAUDE.md') + '). Move long specs/examples into linked docs loaded only on demand.',
-      impact: 'Cutting to <= 2.500 tok saves ~' + fmtInt(excessPer100) + ' tok per 100 turns'
+      title: 'Trim always-loaded instructions in ' + heavyRepos.map(r => r.project_name).slice(0, 2).join(', '),
+      body: '"' + topRepo.project_name + '" injects ' + fmtInt(topRepo.fixed_tokens) + ' fixed tokens on EVERY single turn (' + (topRepo.files_audited || 'AGENTS/CLAUDE.md') + '). Keep core rules under 2.500 tokens and move long specs into linked docs read only when needed.',
+      impact: 'Saves ~' + fmtInt(excessPer100) + ' tokens per 100 turns'
     });
   }
 
@@ -561,34 +651,43 @@ async function loadDashboard() {
   const conflicts = data.conflicts || [];
   const drifts = data.format_alerts || [];
 
-  // Prefer live CEL HandoffRecommendation rows; fall back to flagged AgentSessionTwin rows if none emitted yet
-  let handoffs = data.handoffs || [];
-  if (!handoffs.length) {
-    handoffs = sessions.filter(s => Number(s.handoff_rec) > 0).map(s => ({
-      advised_at: s.updated_at,
-      session_id: s.session_id,
-      project_name: s.project_name,
-      title: s.title,
-      provider: s.provider,
-      context_tokens: s.context_tokens,
-      cache_pct: s.cache_pct,
-      cost_usd: s.cost_usd,
-      estimated_savings_usd: s.est_savings_usd,
-      reread_breakeven_tokens: s.reread_breakeven_tokens,
-      reason: Number(s.context_tokens) >= 200000
-        ? 'Context reached ' + fmtInt(s.context_tokens) + ' tokens (>= 200k). Hand off with a ~3k-token summary to avoid full cache rewrites.'
-        : 'Heavy context with low cache efficiency (' + fmtPct(s.cache_pct) + '). Start a clean handoff session.'
-    }));
+  // Merge live CEL HandoffRecommendation rows with any flagged AgentSessionTwin not yet in HandoffRecommendation
+  const bySid = new Map();
+  for (const h of (data.handoffs || [])) {
+    bySid.set(h.session_id, h);
   }
+  for (const s of sessions) {
+    if (Number(s.handoff_rec) > 0 && !bySid.has(s.session_id)) {
+      bySid.set(s.session_id, {
+        advised_at: s.updated_at,
+        session_id: s.session_id,
+        project_name: s.project_name,
+        title: s.title,
+        provider: s.provider,
+        context_tokens: s.context_tokens,
+        cache_pct: s.cache_pct,
+        cost_usd: s.cost_usd,
+        estimated_savings_usd: s.est_savings_usd,
+        reread_breakeven_tokens: s.reread_breakeven_tokens,
+        reason: Number(s.context_tokens) >= 200000
+          ? 'Context reached ' + fmtInt(s.context_tokens) + ' tokens (>= 200k). Summarize goal, files changed, and open steps into ~3k tokens and resume in a fresh chat.'
+          : 'Heavy context (' + fmtInt(s.context_tokens) + ' tok) with low cache efficiency (' + fmtPct(s.cache_pct) + '). Hand off to a clean session.'
+      });
+    }
+  }
+  currentHandoffs = Array.from(bySid.values()).sort((a, b) =>
+    Number(b.estimated_savings_usd || 0) - Number(a.estimated_savings_usd || 0) ||
+    Number(b.context_tokens || 0) - Number(a.context_tokens || 0)
+  );
 
-  document.getElementById('cnt-handoffs').textContent = handoffs.length;
+  document.getElementById('cnt-handoffs').textContent = currentHandoffs.length;
   document.getElementById('cnt-sessions').textContent = sessions.length;
   document.getElementById('cnt-finops').textContent = finops.length;
   document.getElementById('cnt-context').textContent = audits.length;
   document.getElementById('cnt-alerts').textContent = conflicts.length + drifts.length;
   document.getElementById('ov-more-sessions').textContent = 'View all ' + sessions.length + ' \u2192';
 
-  const tips = buildRecommendations(data);
+  const tips = buildRecommendations(data, currentHandoffs);
 
   // Overview (1-screen compact)
   renderOverviewSessions(sessions.slice(0, 6));
@@ -598,7 +697,7 @@ async function loadDashboard() {
 
   // Full tabs
   renderTipsInto('full-tips-wrap', tips);
-  renderHandoffs(handoffs);
+  renderHandoffs(currentHandoffs);
   renderFullSessions();
   renderFinOpsInto('finops-wrap', finops);
   renderContextInto('context-wrap', audits, false);
@@ -620,13 +719,16 @@ function renderTipsInto(targetId, tips) {
     el.innerHTML = '<div class="empty">Upload sessions with <code>quirebook-push</code> to get personalized FinOps recommendations.</div>';
     return;
   }
-  el.innerHTML = tips.map(t =>
-    '<div class="tip ' + esc(t.level) + '"><div>' +
+  el.innerHTML = tips.map(t => {
+    const actionBtn = t.actionSessionId
+      ? '<button class="link-btn hide-in-snapshot" data-jump="' + esc(t.actionSessionId) + '" onclick="jumpToHandoff(this.dataset.jump)">' + esc(t.actionLabel) + '</button>'
+      : '';
+    return '<div class="tip ' + esc(t.level) + '"><div>' +
       '<div class="tip-title">' + esc(t.title) + '</div>' +
       '<div class="tip-body">' + esc(t.body) + '</div>' +
-      '<div class="tip-impact">' + esc(t.impact) + '</div>' +
-    '</div></div>'
-  ).join('');
+      '<div class="tip-impact"><span>' + esc(t.impact) + '</span>' + actionBtn + '</div>' +
+    '</div></div>';
+  }).join('');
 }
 
 function renderHandoffs(rows) {
@@ -642,23 +744,40 @@ function renderHandoffs(rows) {
     '<th class="num" title="Prompt cache hit ratio">Cache %</th>' +
     '<th class="num" title="Cumulative session spend">Spend</th>' +
     '<th class="num" title="Counterfactual USD saved if handed off at 200k">Est. Savings</th>' +
-    '<th class="num" title="Tokens the fresh session can re-read before savings break even">Re-read Budget</th>' +
-    '<th>CEL Advisory &amp; Action</th>' +
+    '<th class="num" title="Max tokens the fresh session can re-read while still saving money">Re-read Budget</th>' +
+    '<th>Why &amp; Next Action</th>' +
+    '<th>Action</th>' +
     '</tr></thead><tbody>';
-  for (const r of rows) {
-    html += '<tr>' +
-      '<td class="title-cell"><strong>' + esc(r.project_name) + '</strong><br/><span style="color:var(--muted);font-size:11.5px">' + esc(r.title) + '</span></td>' +
+  rows.forEach((r, idx) => {
+    const brkText = Number(r.reread_breakeven_tokens) > 0
+      ? fmtInt(r.reread_breakeven_tokens) + ' tok'
+      : '\u2014';
+    const clearWhy = Number(r.context_tokens) >= 200000
+      ? 'Context hit ' + fmtInt(r.context_tokens) + ' tok (>= 200k). Close &amp; resume in a new chat with a ~3k-token summary to avoid full cache rewrites.'
+      : 'Heavy context (' + fmtInt(r.context_tokens) + ' tok) with ' + fmtPct(r.cache_pct) + ' cache hit. Hand off to a clean session to stop uncached input overhead.';
+    html += '<tr id="' + esc(rowDomId(r.session_id)) + '">' +
+      '<td class="title-cell"><strong>' + esc(r.project_name) + '</strong><br/><span style="color:var(--muted);font-size:11.5px" title="' + esc(r.title) + '">' + esc(r.title) + '</span></td>' +
       '<td><span class="badge">' + esc(r.provider) + '</span></td>' +
       '<td class="num"><strong>' + fmtInt(r.context_tokens) + '</strong></td>' +
       '<td class="num">' + fmtPct(r.cache_pct) + '</td>' +
       '<td class="num">' + fmtUSD(r.cost_usd) + '</td>' +
       '<td class="num" style="color:var(--green);font-weight:700">' + fmtUSD(r.estimated_savings_usd) + '</td>' +
-      '<td class="num">' + (Number(r.reread_breakeven_tokens) > 0 ? fmtInt(r.reread_breakeven_tokens) + ' tok' : '\u2014') + '</td>' +
-      '<td class="reason-cell">' + esc(r.reason) + '</td>' +
+      '<td class="num" title="Fresh session stays net-positive as long as it re-reads fewer tokens than this budget">' + brkText + '</td>' +
+      '<td class="reason-cell">' + clearWhy + '</td>' +
+      '<td><button class="mini" onclick="copyHandoffPrompt(' + idx + ', this)" title="Copy a ready-to-paste prompt to summarize this session into ~3k tokens">Copy Handoff Prompt</button></td>' +
       '</tr>';
-  }
+  });
   html += '</tbody></table>';
   el.innerHTML = html;
+}
+
+function handoffBadgeHTML(r, shortLabel) {
+  if (Number(r.handoff_rec) > 0) {
+    const label = shortLabel ? 'Handoff \u2197' : 'Advised \u2197';
+    return '<button type="button" class="badge amber badge-link" data-jump="' + esc(r.session_id) +
+      '" onclick="jumpToHandoff(this.dataset.jump)" title="Jump to this session\'s handoff recommendation &amp; prompt">' + label + '</button>';
+  }
+  return '<span class="badge green">' + (shortLabel ? 'OK' : 'Healthy') + '</span>';
 }
 
 function renderOverviewSessions(rows) {
@@ -676,16 +795,13 @@ function renderOverviewSessions(rows) {
     '<th>Status</th>' +
     '</tr></thead><tbody>';
   for (const r of rows) {
-    const ho = Number(r.handoff_rec) > 0
-      ? '<span class="badge amber">Handoff</span>'
-      : '<span class="badge green">OK</span>';
     html += '<tr>' +
-      '<td class="title-cell"><strong>' + esc(r.project_name) + '</strong> <span style="color:var(--muted)">· ' + esc(r.title) + '</span></td>' +
+      '<td class="title-cell"><strong>' + esc(r.project_name) + '</strong> <span style="color:var(--muted)">\u00b7 ' + esc(r.title) + '</span></td>' +
       '<td class="num">' + fmtInt(r.context_tokens) + '</td>' +
       '<td class="num">' + fmtPct(r.cache_pct) + '</td>' +
       '<td class="num">' + fmtUSD(r.cost_usd) + '</td>' +
       '<td class="num" style="color:var(--green)">' + fmtUSD(r.est_savings_usd) + '</td>' +
-      '<td>' + ho + '</td>' +
+      '<td>' + handoffBadgeHTML(r, true) + '</td>' +
       '</tr>';
   }
   html += '</tbody></table>';
@@ -717,12 +833,9 @@ function renderFullSessions() {
     '<th class="num" title="Prompt cache hit ratio (> 70% healthy)">Cache Hit %</th>' +
     '<th class="num" title="Estimated API-equivalent spend">Est. Spend</th>' +
     '<th class="num" title="Counterfactual savings if handed off at 200k">Handoff Savings</th>' +
-    '<th title="Deterministic CEL handoff flag">Handoff</th>' +
+    '<th title="Click Advised to jump directly to this session\'s handoff recommendation">Handoff</th>' +
     '</tr></thead><tbody>';
   for (const r of rows) {
-    const ho = Number(r.handoff_rec) > 0
-      ? '<span class="badge amber">Advised</span>'
-      : '<span class="badge green">Healthy</span>';
     html += '<tr>' +
       '<td class="mono">' + fmtTS(r.updated_at) + '</td>' +
       '<td><span class="badge">' + esc(r.provider) + '</span></td>' +
@@ -732,7 +845,7 @@ function renderFullSessions() {
       '<td class="num">' + fmtPct(r.cache_pct) + '</td>' +
       '<td class="num">' + fmtUSD(r.cost_usd) + '</td>' +
       '<td class="num" style="color:var(--green)">' + fmtUSD(r.est_savings_usd) + '</td>' +
-      '<td>' + ho + '</td>' +
+      '<td>' + handoffBadgeHTML(r, false) + '</td>' +
       '</tr>';
   }
   html += '</tbody></table>';
