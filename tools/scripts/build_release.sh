@@ -15,6 +15,7 @@ VERSION="${1:-v1.0.0}"
 OUT_DIR="${2:-${TOOLS_DIR}/dist/${VERSION}}"
 
 mkdir -p "${OUT_DIR}"
+OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 rm -f "${OUT_DIR}"/quirebook-push_* "${OUT_DIR}/SHA256SUMS.txt"
 
 echo "Building quirebook-push ${VERSION} with $(go version)..."
