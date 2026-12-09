@@ -3,7 +3,7 @@
   "$node-dest": "root",
   "$group": "mesh",
   "$producer": "root",
-  "$user": "admin",
+  "$user": "dtorreci",
   "$when": "2026-12-09T15:40:00Z",
   "fields": {
     "gateway_node_id": "root",

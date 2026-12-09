@@ -2,7 +2,7 @@
   "$type": "MASSolutionSet",
   "$group": "solution",
   "$producer": "quirebook-agent-governance-mas",
-  "$user": "admin",
+  "$user": "dtorreci",
   "$when": "2026-12-09T15:40:00Z",
   "fields": {
     "solution_id": "quirebook-agent-governance-mas",
@@ -55,7 +55,7 @@
       ],
       "media_storage_providers": [],
       "access_users": [
-        "admin"
+        "dtorreci"
       ],
       "access_roles": [
         "admin"

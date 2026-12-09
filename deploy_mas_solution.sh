@@ -178,12 +178,17 @@ echo "[Step 1] Merging Level 0 Message Types..."
 
 echo "[Step 2] Merging CEL, Semantic AI Reactors, Dashboards & BPR Plugin..."
 "${STUDIO_BIN}" cel-reactor merge --file "${SCRIPT_DIR}/poc_cel_reactor_config.json" --yes "${AUTH_FLAGS[@]}"
+echo "  • Waiting 5s for bindu-root graceful CEL reload to settle..."
+sleep 5
+
 AI_REACTOR_FILE="${SCRIPT_DIR}/poc_semantic_reactor_config.json"
 if [[ "${USE_GEMINI}" == "true" ]]; then
   AI_REACTOR_FILE="${SCRIPT_DIR}/poc_semantic_reactor_config.gemini.json"
   echo "  • Using Google AI Studio Gemini config (${AI_REACTOR_FILE})"
 fi
 "${STUDIO_BIN}" semantic-ai-reactor merge --file "${AI_REACTOR_FILE}" --all --yes "${AUTH_FLAGS[@]}"
+echo "  • Waiting 3s for Semantic AI Reactor sync..."
+sleep 3
 "${STUDIO_BIN}" dashboard merge --file "${SCRIPT_DIR}/poc_dashboards.json" --yes "${AUTH_FLAGS[@]}"
 "${STUDIO_BIN}" plugin certify --source "${SCRIPT_DIR}/bindu-quirebook-plugin" --out "${SCRIPT_DIR}/bindu-quirebook-plugin-1.0.0.tar.gz"
 "${STUDIO_BIN}" plugin apply --bundle "${SCRIPT_DIR}/bindu-quirebook-plugin-1.0.0.tar.gz" --target root "${AUTH_FLAGS[@]}"
@@ -191,7 +196,7 @@ fi
 echo "[Step 3] Registering solution manifest & exporting sealed bundle..."
 "${STUDIO_BIN}" solution register "${SCRIPT_DIR}/solution.json" --yes "${AUTH_FLAGS[@]}"
 "${STUDIO_BIN}" solution export --file "${SCRIPT_DIR}/solution.json" --out "${SCRIPT_DIR}/solution.bundle.json" "${AUTH_FLAGS[@]}"
-"${STUDIO_BIN}" solution validate --file "${SCRIPT_DIR}/solution.bundle.json" --strict
+"${STUDIO_BIN}" solution validate --file "${SCRIPT_DIR}/solution.bundle.json" --strict "${AUTH_FLAGS[@]}"
 
 echo "================================================================="
 echo "DEPLOYMENT COMPLETED: quirebook-agent-governance-mas v1.0.0"
