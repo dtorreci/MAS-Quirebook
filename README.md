@@ -1,10 +1,8 @@
 # MAS-Quirebook — Live Cost, Conflict & Handoff Control for Coding Agents
 
-**A real-time, vendor-agnostic reinvention of [`bitnash-labs/quirebook`](https://github.com/bitnash-labs/quirebook) built on Bindu (`v0.52.520`).**
+Thank you for taking a look at **MAS-Quirebook** — a vendor-agnostic, real-time Multi-Agent System inspired by [`bitnash-labs/quirebook`](https://github.com/bitnash-labs/quirebook) and built on **Bindu (`v0.52.520`)**.
 
-> **In plain English:** If you code with terminal AI assistants like **Claude Code** or **Antigravity (Agy)**, your work quickly scatters across dozens of sessions: context windows balloon past 200k tokens, cache misses waste money, and two sessions accidentally edit the same file.
->
-> **MAS-Quirebook** watches your local coding sessions automatically, calculates how much money you would save by starting a fresh session (*handoff*), flags concurrent file edits in real time, measures the hidden token cost of your `AGENTS.md`/`CLAUDE.md` files, summarizes sessions using **any AI model** (Google Gemini, local Ollama, etc.), and gives your team live dashboards and a shared Kanban board — **without ever storing or sharing your raw chat transcripts**.
+When working with terminal coding assistants such as **Claude Code** or **Antigravity (Agy)**, work naturally spreads across dozens of sessions: context windows grow past 200k tokens, cache misses add hidden cost, and parallel sessions can accidentally edit the same file. **MAS-Quirebook** observes your local coding sessions automatically, calculates what starting a fresh session (*handoff*) would save, flags concurrent file edits in real time, measures the per-turn token weight of your `AGENTS.md`/`CLAUDE.md` files, summarizes sessions using **any AI model** (Google Gemini, local Ollama, etc.), and gives your team live dashboards and a shared Kanban board — **without ever storing or sharing raw chat transcripts**.
 
 ![Multi-Agent Sessions & Handoff Radar](docs/img/01-today-sessions.svg)
 
@@ -14,30 +12,30 @@
 
 ## 1. Why Rebuild Quirebook on Bindu?
 
-The original [`quirebook`](https://github.com/bitnash-labs/quirebook) is a great local-first Python tool for Claude Code, and we share its core philosophy (local sovereignty, zero SaaS lock-in, and keeping AI strictly as a helper). Rebuilding it on **Bindu** lifts three structural ceilings as soon as you move beyond one developer and one tool:
+The original [`quirebook`](https://github.com/bitnash-labs/quirebook) is a thoughtful, well-crafted local-first Python tool for Claude Code, and this project gratefully builds on its ideas (local sovereignty, zero SaaS lock-in, and keeping AI strictly as a helper). Implementing the same domain on **Bindu** explores how those ideas scale when moving beyond a single developer and a single agent:
 
-1. **Works across multiple coding agents:** Not locked to Claude Code's `.jsonl` format or Anthropic's `claude -p`. Reads **Claude Code** and **Agy / Antigravity** side by side (and is straightforward to extend to Gemini CLI or Codex), while letting **any model** (Google Gemini, local Ollama, vLLM, OpenAI…) write the summaries.
-2. **Real-time events instead of polling & Git hacks:** Replaces 30-second UI polling, 10-minute Git sync loops, and four separate local stores (`index.db`, `state.db`, JSON configs, and a Git branch) with one append-only event log and instant reactive rules (`< 300 µs`).
-3. **AI kept strictly on a leash:** Regular deterministic code handles parsing, secret redaction, cost math, conflict detection, sharing privacy rules, and Kanban WIP limits. The AI model **only** extracts a structured JSON summary from an already-redacted transcript — it never decides workflow or mutates board state.
+1. **Works across multiple coding agents:** Not locked to Claude Code's `.jsonl` format or Anthropic's `claude -p`. Reads **Claude Code** and **Agy / Antigravity** side by side (and can be extended to Gemini CLI or Codex), while letting **any model** (Google Gemini, local Ollama, vLLM, OpenAI…) write the summaries.
+2. **Real-time events instead of polling & Git sync:** Replaces 30-second UI polling, 10-minute Git branch sync loops, and four separate local stores (`index.db`, `state.db`, JSON configs, and a Git branch) with a single immutable event ledger and reactive rules (`< 300 µs`).
+3. **AI kept strictly bounded:** Deterministic code handles parsing, secret redaction, cost math, conflict detection, sharing privacy rules, and Kanban WIP limits. The AI model **only** extracts a structured JSON summary from an already-redacted transcript — it never decides workflow or mutates board state.
 
 ---
 
-## 2. Plain-English Glossary (60-Second Primer)
+## 2. Key Concepts & Terminology
 
-New to Bindu or multi-agent systems? Here is every technical term used below, translated into everyday engineering language:
+This repository uses several concepts specific to the Bindu ecosystem and coding-agent FinOps. Thank you for bearing with the specialized vocabulary — here is a concise reference to make the architecture easy to follow:
 
-| Term | Plain-English meaning |
+| Term | Meaning in this project |
 | :--- | :--- |
-| **Bindu** | A local-first event platform (runs on your machine or edge box) where small, independent rules react to typed JSON events in real time. |
-| **BPR Plugin (`bindu-quirebook-plugin`)** | A self-contained Go module managed by Bindu that reads local coding-agent log files, strips secrets (`[redacted]`), and emits clean events onto the bus. |
-| **CEL Reactor** | A tiny, fast `if → then` rule written in Google CEL (no AI, runs in microseconds) that filters, calculates, validates, or triggers the next event. |
-| **Semantic AI Reactor** | A tightly constrained LLM call (Gemini, Ollama, etc.) that must return a strict JSON schema. Its only job is reading text and extracting structured facts — never routing or deciding actions. |
-| **Digital Twin (`retention=1`)** | The latest known snapshot of a single entity (one coding session, one repository, or one Kanban card) kept in Bindu's event log. |
-| **Zero-RAG SQL** | Checking recent state via a direct SQL query on Bindu's local event log (`v_messages`) — faster, cheaper, and 100% deterministic compared to vector databases / RAG. |
-| **Handoff & Counterfactual Savings** | Starting a clean new session from a compact summary instead of dragging 200k+ tokens forward. We replay your real token history to calculate what cutting at 200k *would have* saved (and how many tokens the new session can re-read before breaking even). |
-| **Fixed-Context Token Tax** | The tokens you pay on *every single turn* just from always-loaded instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `MEMORY.md`). |
-| **Stricter-Only Policy Lattice** | Your team chooses a sharing baseline (`off`, `review`, or `auto`), and any developer can choose to be *more* private locally (`off` or `review`), never less private than the team rule. |
-| **Schema Drift Sentinel** | Upstream coding tools change their undocumented log formats over time; instead of crashing, the parser counts unknown/broken lines and raises an alert (`FormatDriftAlert`). |
+| **Bindu** | An edge-native, sovereign Multi-Agent System (MAS) platform built to run on your own hardware without cloud lock-in or per-event tolls. It orchestrates real-time event streams by combining strict deterministic logic, optional AI models, and an immutable event ledger governed by versioned semantic contracts. |
+| **BPR Plugin (`Bindu Plugin Runtime`)** | A certified, native compiled Go plugin managed by Bindu as an isolated OS subprocess (full process and memory isolation). It handles tasks outside declarative rules — local filesystem or hardware I/O, streaming JSONL parsing, secret redaction, and heavy compute — while emitting schema-validated events onto the Bindu bus. |
+| **CEL Reactor** | An in-process, sandboxed `if → then` rule written in Google CEL (no AI, runs in microseconds inside Bindu's Go core) that validates, computes, filters, or emits the next event. |
+| **Semantic AI Reactor** | A schema-constrained LLM call (Gemini, Ollama, or any OpenAI-compatible model) whose sole responsibility is extracting structured facts into a validated JSON message — never controlling flow or mutating master state. |
+| **Digital Twin (`retention=1`)** | The latest authoritative state of a single entity (one coding session, one repository, or one Kanban card), partitioned in the ledger by its unique `$producer` ID. |
+| **Zero-RAG SQL** | Querying recent operational state directly via read-only SQL against Bindu's local event ledger (`v_messages`) — deterministic, sub-millisecond, and with no vector-database overhead. |
+| **Handoff & Counterfactual Savings** | Starting a fresh session with a compact summary instead of carrying 200k+ tokens forward. The plugin replays your actual per-turn token history to estimate what cutting at 200k *would have* saved — and how many tokens the new session can re-read before breaking even. |
+| **Fixed-Context Token Tax** | The baseline tokens sent on *every single turn* by always-loaded instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `MEMORY.md`). |
+| **Stricter-Only Policy Lattice** | Your team defines a sharing rule (`off`, `review`, or `auto`), and any developer can choose to be *more* private locally (`off` or `review`), never less private than the team baseline. |
+| **Schema Drift Sentinel** | Because upstream coding tools evolve their undocumented log formats over time, the parser never crashes on unrecognized records — it counts unknown/broken lines and emits a `FormatDriftAlert`. |
 
 ---
 
