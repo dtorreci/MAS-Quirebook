@@ -348,11 +348,11 @@ const portalHTML = `<!DOCTYPE html>
           <span class="hint">Deterministic FinOps guidance — no AI guesswork</span>
         </div>
         <div class="explainer">
-          <strong>Why long sessions get expensive:</strong> Every turn in Claude Code or Agy resends the entire conversation history. Once a session grows past <strong>200.000 tokens</strong>, even a short pause lets the prompt cache expire — forcing a full cache rewrite on the next message. A <strong>handoff</strong> means cleanly closing that overgrown chat and continuing in a fresh session with a compact ~3.000-token summary.
+          <strong>When is a handoff recommended?</strong> Bindu&rsquo;s deterministic CEL advisor flags any open session in two cases: <strong>(1) Context &ge; 200.000 tokens</strong> (a short pause expires the prompt cache and forces a full rewrite on resume), or <strong>(2) Context &ge; 120.000 tokens with &lt; 70 % cache hit</strong> (most turns are paying uncached input rates due to topic/branch switches or mid-session prompt changes). A <strong>handoff</strong> closes that heavy thread and continues in a fresh chat with a compact ~3.000-token summary.
           <div class="explainer-steps">
-            <div class="step-box"><b>Step 1 · Generate compact summary</b>Click <em>Copy Handoff Prompt</em> on any session below and paste it into that chat (or run <code>/compact</code>) to extract goal, files changed, decisions, and next steps.</div>
-            <div class="step-box"><b>Step 2 · Start a fresh session</b>Open a brand-new chat in the same repo and paste that ~3k-token summary instead of carrying 200k+ tokens of old tool outputs.</div>
-            <div class="step-box"><b>Step 3 · Check the Re-read Budget</b>The <em>Re-read Budget</em> column tells you how many tokens of code the new session can re-read while still coming out ahead in net USD savings.</div>
+            <div class="step-box"><b>Step 1 · Generate compact summary</b>Click <em>Copy Handoff Prompt</em> on any flagged session below and paste it into that chat (or run <code>/compact</code>) to extract goal, files changed, decisions, and exact next steps.</div>
+            <div class="step-box"><b>Step 2 · Start a fresh session</b>Open a brand-new chat in the same repo and paste that ~3k-token summary instead of resending 120k&ndash;200k+ tokens of stale tool output every turn.</div>
+            <div class="step-box"><b>Step 3 · Verify the Re-read Budget</b>The <em>Re-read Budget</em> column shows how many tokens of code the new session can re-read while still coming out ahead in net USD savings.</div>
           </div>
         </div>
         <div class="tips-grid" id="full-tips-wrap"></div>
