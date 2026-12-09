@@ -27,7 +27,7 @@ Options:
   --auth <user:pass>    Basic auth credentials for Bindu Root Management API
   --root-url <url>      Bindu Root base URL (optional; defaults to binduConfig.json)
   --dry-run             Execute Step 0 offline Preflight Validation Gate only (zero cluster mutation)
-  --with-gemini         Deploy poc_semantic_reactor_config.gemini.json (Google AI Studio secret:GEMINI_API_KEY) instead of local Ollama
+  --with-gemini         Deploy poc_semantic_reactor_config.gemini.json (Google AI Studio secret:GEMINI_API_KEY; checks/creates secret during setup) instead of local Ollama
   -y, --yes             Non-interactive mode
   -h, --help            Show this help message
 EOF
@@ -157,6 +157,39 @@ echo "  • 0g. Validating Level 3 Solution Manifest (solution.json --strict)...
 "${STUDIO_BIN}" solution validate \
   --file "${SCRIPT_DIR}/solution.json" \
   --strict
+
+if [[ "${USE_GEMINI}" == "true" ]]; then
+  echo "  • 0h. Checking required Bindu vault secret (GEMINI_API_KEY)..."
+  if "${STUDIO_BIN}" secrets list 2>/dev/null | awk '{print $1}' | grep -qx "GEMINI_API_KEY"; then
+    echo "    ✅ Secret GEMINI_API_KEY is already configured in Bindu vault."
+  else
+    if [[ "${DRY_RUN}" == "true" ]]; then
+      echo "    ⚠️  Secret GEMINI_API_KEY is NOT configured yet in Bindu vault (dry-run mode: not creating)."
+      echo "        On live deploy, this script will prompt securely or read \$GEMINI_API_KEY to create it."
+    elif [[ -n "${GEMINI_API_KEY:-}" ]]; then
+      echo "    🔐 Creating missing secret GEMINI_API_KEY in Bindu vault from \$GEMINI_API_KEY..."
+      printf '%s' "${GEMINI_API_KEY}" | "${STUDIO_BIN}" secrets set GEMINI_API_KEY --stdin --yes
+      echo "    ✅ Secret GEMINI_API_KEY created in Bindu vault."
+    elif [[ -t 0 ]]; then
+      echo "    🔐 Secret GEMINI_API_KEY is missing from Bindu vault."
+      echo "       Create one at: https://aistudio.google.com/api-keys"
+      read -rsp "       Paste GEMINI_API_KEY (hidden input): " INPUT_GEMINI_KEY
+      echo ""
+      if [[ -z "${INPUT_GEMINI_KEY}" ]]; then
+        echo "Error: GEMINI_API_KEY cannot be empty when deploying with --with-gemini." >&2
+        exit 1
+      fi
+      printf '%s' "${INPUT_GEMINI_KEY}" | "${STUDIO_BIN}" secrets set GEMINI_API_KEY --stdin --yes
+      unset INPUT_GEMINI_KEY
+      echo "    ✅ Secret GEMINI_API_KEY saved securely to Bindu vault."
+    else
+      echo "Error: Secret GEMINI_API_KEY is missing in Bindu vault and stdin is non-interactive." >&2
+      echo "       Set it first with: printf '%s' '<YOUR_KEY>' | bindu-studio secrets set GEMINI_API_KEY --stdin --yes" >&2
+      echo "       Or export GEMINI_API_KEY='<YOUR_KEY>' before running $0 --with-gemini." >&2
+      exit 1
+    fi
+  fi
+fi
 
 echo "Step 0 Preflight Validation Gate PASSED (exit code 0)."
 
