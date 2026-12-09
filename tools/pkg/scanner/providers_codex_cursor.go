@@ -590,22 +590,25 @@ func decodeProjectSlug(slug string) string {
 }
 
 func normalizeRelPath(fp, cwd string) string {
-	fp = strings.TrimSpace(fp)
+	fp = strings.ReplaceAll(strings.TrimSpace(fp), "\\", "/")
 	if fp == "" {
 		return ""
 	}
-	if cwd != "" {
-		if rel, err := filepath.Rel(cwd, fp); err == nil && !strings.HasPrefix(rel, "..") {
-			fp = rel
+	cwdNorm := strings.TrimRight(strings.ReplaceAll(strings.TrimSpace(cwd), "\\", "/"), "/")
+	if cwdNorm != "" {
+		if strings.HasPrefix(strings.ToLower(fp), strings.ToLower(cwdNorm)+"/") {
+			fp = fp[len(cwdNorm)+1:]
+		} else if rel, err := filepath.Rel(cwd, fp); err == nil && !strings.HasPrefix(rel, "..") {
+			fp = strings.ReplaceAll(rel, "\\", "/")
 		}
 	}
-	fp = strings.ReplaceAll(fp, "\\", "/")
-	if strings.HasPrefix(fp, "/") {
+	if isAbsAnyOS(fp) {
 		_, rel := inferProjectAndRelPath(fp)
 		if rel != "" {
 			return rel
 		}
-		return filepath.Base(fp)
+		parts := strings.Split(strings.TrimRight(fp, "/"), "/")
+		return parts[len(parts)-1]
 	}
 	return fp
 }

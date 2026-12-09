@@ -58,6 +58,28 @@ func TestParseCodexSessionAndDrift(t *testing.T) {
 	}
 }
 
+func TestWindowsPathsCrossOSNormalization(t *testing.T) {
+	codexWin := `{"timestamp":"2026-12-09T10:00:00Z","type":"session_meta","payload":{"id":"win-cdx-1","cwd":"C:\\Users\\Alice\\Projects\\Billing-API","model":"gpt-5.2-codex","git":{"branch":"main"}}}
+{"timestamp":"2026-12-09T10:00:02Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Fix Windows path handling"}]}}
+{"timestamp":"2026-12-09T10:00:05Z","type":"response_item","payload":{"type":"function_call","name":"apply_patch","arguments":"*** Begin Patch\n*** Update File: c:\\users\\alice\\projects\\billing-api\\cmd\\app.go\n*** Add File: D:\\External\\other\\util.go\n*** End Patch"}}
+`
+	ps, err := ParseCodexSessionReader(strings.NewReader(codexWin), "fb", DefaultHandoffAt)
+	if err != nil {
+		t.Fatalf("ParseCodexSessionReader (Windows) failed: %v", err)
+	}
+	if ps.ProjectName != "Billing-API" {
+		t.Fatalf("expected project Billing-API, got %q", ps.ProjectName)
+	}
+	for _, f := range ps.FilesEdited {
+		if strings.Contains(f, ":") || strings.Contains(f, "\\") || strings.Contains(strings.ToLower(f), "users/alice") {
+			t.Fatalf("Windows drive/home path leaked into FilesEdited: %q", f)
+		}
+	}
+	if len(ps.FilesEdited) != 2 || ps.FilesEdited[0] != "cmd/app.go" {
+		t.Fatalf("unexpected Windows normalized edited files: %v", ps.FilesEdited)
+	}
+}
+
 func TestParseCursorSessionAndRulesAudit(t *testing.T) {
 	jsonl := `{"role":"user","message":{"content":[{"type":"text","text":"Refactor login handler and strip token=SuperSecret99"}]}}
 {"role":"assistant","message":{"content":[{"type":"text","text":"Updating src/auth/login.ts now."},{"type":"tool_use","name":"StrReplace","input":{"path":"src/auth/login.ts"}},{"type":"tool_use","name":"Write","input":{"file_path":"src/auth/login.test.ts"}}]}}

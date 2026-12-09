@@ -1167,10 +1167,21 @@ func unquoteAgyArg(s string) string {
 	return s
 }
 
+func isAbsAnyOS(p string) bool {
+	if strings.HasPrefix(p, "/") {
+		return true
+	}
+	return len(p) >= 3 && ((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) && p[1] == ':' && p[2] == '/'
+}
+
 func inferProjectAndRelPath(absPath string) (string, string) {
-	cleaned := strings.ReplaceAll(filepath.Clean(absPath), "\\", "/")
+	cleaned := strings.ReplaceAll(strings.TrimSpace(absPath), "\\", "/")
+	for strings.Contains(cleaned, "//") && !strings.HasPrefix(cleaned, "//") {
+		cleaned = strings.ReplaceAll(cleaned, "//", "/")
+	}
+	low := strings.ToLower(cleaned)
 	for _, marker := range workspaceMarkers {
-		if idx := strings.Index(cleaned, marker); idx >= 0 {
+		if idx := strings.Index(low, marker); idx >= 0 {
 			rest := cleaned[idx+len(marker):]
 			parts := strings.SplitN(rest, "/", 2)
 			if len(parts) == 2 && parts[0] != "" {
@@ -1181,11 +1192,14 @@ func inferProjectAndRelPath(absPath string) (string, string) {
 			}
 		}
 	}
-	// Fallback: use parent directory if not hidden/system
-	dir := filepath.Base(filepath.Dir(cleaned))
-	base := filepath.Base(cleaned)
-	if dir != "" && dir != "." && dir != "/" && !strings.HasPrefix(dir, ".") {
-		return dir, base
+	// Fallback: use parent directory if not hidden/system or drive root
+	slashParts := strings.Split(strings.TrimRight(cleaned, "/"), "/")
+	base := slashParts[len(slashParts)-1]
+	if len(slashParts) >= 2 {
+		dir := slashParts[len(slashParts)-2]
+		if dir != "" && dir != "." && !strings.HasPrefix(dir, ".") && !strings.HasSuffix(dir, ":") {
+			return dir, base
+		}
 	}
 	return "", base
 }
@@ -1272,14 +1286,9 @@ func extractEditedFiles(content any, cwd string) []string {
 		if fp == "" {
 			continue
 		}
-		if cwd != "" {
-			if rel, err := filepath.Rel(cwd, fp); err == nil && !strings.HasPrefix(rel, "..") {
-				fp = rel
-			}
-		}
-		fp = strings.ReplaceAll(fp, "\\", "/")
-		if strings.HasPrefix(fp, "/") {
-			fp = filepath.Base(fp)
+		fp = normalizeRelPath(fp, cwd)
+		if fp == "" {
+			continue
 		}
 		files = append(files, fp)
 	}
