@@ -92,6 +92,25 @@ flowchart TD
     TWIN & AUDIT & CONF & HAND & DRIFT & WC & KC -.-> DASH
 ```
 
+### 2.1 The Bindu Deterministic Sandwich (`Deterministic → AI → Deterministic`)
+
+Notice that the event graph above is **not** an LLM-orchestrated chain where a model decides what to call next. Every single decision boundary in **MAS-Quirebook** follows Bindu's **Deterministic Sandwich** architecture:
+
+| Sandwich Layer | Engine in `MAS-Quirebook` | What it owns | What it NEVER does |
+| :--- | :--- | :--- | :--- |
+| **1. Top Bread (Pre-AI Deterministic Gate)** | Go BPR Plugin (`bindu-quirebook-plugin`) + Pre-AI CEL Reactors (`< 300 µs`, **zero tokens**) | Streaming JSONL parsing, schema-drift counting (`FormatDriftAlert`), counterfactual handoff FinOps math (`SimulateHandoff`), fixed-context weight audits, live multi-session file conflict detection (`FileConflictAlert`), and regex secret scrubbing (`[redacted]`) into a transient (`persist: false`) digest. | Never sends raw secrets, never wastes LLM tokens on math, dedup, or noise filtering. |
+| **2. Filling (Constrained Perceptual AI)** | `AISemanticReactor` (`quirebook-session-summarizer` — Gemini, Ollama, or any model) | Pure **Ground-Term Extraction**: turns a scrubbed, compacted transcript into a strict JSON-schema `SessionSummaryVerdict` (`title`, `goal`, `summary`, `status`, `outcome`, `next_steps_csv`, `open_questions_csv`, `topics_csv`). | **Zero control flow.** Never routes messages, never publishes cards, never creates/moves Kanban items, never touches system state. |
+| **3. Bottom Bread (Post-AI Deterministic Gate)** | Post-AI CEL Reactors (`quirebook-knowledge-card-gate`, `quirebook-card-publisher`, `quirebook-board-proposal-gate`, `quirebook-workcard-materializer`, `quirebook-stale-session-*`) | Enforces valid enums, applies the **stricter-only sharing policy lattice** (`off < review < auto`), masks USD costs (`show_costs`), gates publication behind human `HandoffDecisionEvent` approval, emits human-reviewable `WorkCardProposal` items, enforces per-person WIP limits on `WorkCardTwin`, and schedules 14-day stale-session timers. | Never lets probabilistic model output bypass governance, privacy, or human-in-the-loop boundaries. |
+
+> [!IMPORTANT]
+> **Control flow must live outside the model.**
+>
+> *"Al final, mantener contratos planos y reglas deterministas por evento suele ser más fácil de operar para un equipo que mantener topologías complejas, pero la idea base es la misma: **el control de flujo tiene que vivir fuera del modelo**."*
+>
+> *(Maintaining flat event contracts and deterministic per-event rules is far easier for an engineering team to operate than complex agent topologies — the core principle never changes: **control flow lives outside the model**.)*
+
+Because every transition is a flat, typed Horn Clause ($P_1 \land P_2 \dots \rightarrow Q$) over versioned schemas, any team member can test a single CEL rule in microseconds (`bindu-studio cel-reactor dry-run`), swap `gemini-3.5-flash-lite` for local Ollama without touching a single governance rule, and audit every decision directly in the immutable Bindu ledger.
+
 ---
 
 ## 3. Repository Artifact Inventory
