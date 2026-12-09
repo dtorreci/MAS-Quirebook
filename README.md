@@ -105,9 +105,7 @@ Notice that the event graph above is **not** an LLM-orchestrated chain where a m
 > [!IMPORTANT]
 > **Control flow must live outside the model.**
 >
-> *"Al final, mantener contratos planos y reglas deterministas por evento suele ser más fácil de operar para un equipo que mantener topologías complejas, pero la idea base es la misma: **el control de flujo tiene que vivir fuera del modelo**."*
->
-> *(Maintaining flat event contracts and deterministic per-event rules is far easier for an engineering team to operate than complex agent topologies — the core principle never changes: **control flow lives outside the model**.)*
+> *"In the end, maintaining flat event contracts and deterministic per-event rules is usually much easier for a team to operate than maintaining complex topologies, yet the core principle remains the same: **control flow must live outside the model**."*
 
 Because every transition is a flat, typed Horn Clause ($P_1 \land P_2 \dots \rightarrow Q$) over versioned schemas, any team member can test a single CEL rule in microseconds (`bindu-studio cel-reactor dry-run`), swap `gemini-3.5-flash-lite` for local Ollama without touching a single governance rule, and audit every decision directly in the immutable Bindu ledger.
 
