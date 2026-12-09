@@ -194,9 +194,9 @@ sleep 3
 "${STUDIO_BIN}" plugin apply --bundle "${SCRIPT_DIR}/bindu-quirebook-plugin-1.0.0.tar.gz" --target root "${AUTH_FLAGS[@]}"
 
 echo "[Step 3] Registering solution manifest & exporting sealed bundle..."
-"${STUDIO_BIN}" solution register "${SCRIPT_DIR}/solution.json" --yes "${AUTH_FLAGS[@]}"
+"${STUDIO_BIN}" solution register --file "${SCRIPT_DIR}/solution.json" --yes "${AUTH_FLAGS[@]}"
 "${STUDIO_BIN}" solution export --file "${SCRIPT_DIR}/solution.json" --out "${SCRIPT_DIR}/solution.bundle.json" "${AUTH_FLAGS[@]}"
-"${STUDIO_BIN}" solution validate --file "${SCRIPT_DIR}/solution.bundle.json" --strict "${AUTH_FLAGS[@]}"
+"${STUDIO_BIN}" solution validate --file "${SCRIPT_DIR}/solution.bundle.json" --strict
 
 echo "================================================================="
 echo "DEPLOYMENT COMPLETED: quirebook-agent-governance-mas v1.0.0"
