@@ -73,6 +73,7 @@ func BuildOwnerSessionsSQL(owner *OwnerConfig) (string, error) {
     ROUND(COALESCE(CAST(json_extract(raw_json, '$.fields.cache_hit_ratio') AS REAL), 0.0) * 100.0, 1) AS cache_pct,
     ROUND(COALESCE(CAST(json_extract(raw_json, '$.fields.cost_usd') AS REAL), 0.0), 4) AS cost_usd,
     ROUND(COALESCE(CAST(json_extract(raw_json, '$.fields.estimated_handoff_savings_usd') AS REAL), 0.0), 4) AS est_savings_usd,
+    COALESCE(CAST(json_extract(raw_json, '$.fields.reread_breakeven_tokens') AS INTEGER), 0) AS reread_breakeven_tokens,
     COALESCE(CAST(json_extract(raw_json, '$.fields.handoff_recommended') AS INTEGER), 0) AS handoff_rec,
     json_extract(raw_json, '$.fields.effective_share_policy') AS share_policy,
     ROW_NUMBER() OVER (PARTITION BY json_extract(raw_json, '$.fields.session_id') ORDER BY datetime("$when") DESC) AS rn
@@ -80,7 +81,7 @@ func BuildOwnerSessionsSQL(owner *OwnerConfig) (string, error) {
   WHERE "$type" = 'AgentSessionTwin'
     AND json_extract(raw_json, '$.fields.author_id') IN %s
 )
-SELECT updated_at, session_id, provider, project_name, machine_id, title, status, is_live, n_prompts, context_tokens, cache_pct, cost_usd, est_savings_usd, handoff_rec, share_policy
+SELECT updated_at, session_id, provider, project_name, machine_id, title, status, is_live, n_prompts, context_tokens, cache_pct, cost_usd, est_savings_usd, reread_breakeven_tokens, handoff_rec, share_policy
 FROM latest
 WHERE rn = 1
 ORDER BY updated_at DESC
@@ -166,10 +167,21 @@ LIMIT 50`, owner.OwnerID), nil
 
 // BuildOwnerHandoffsSQL returns handoff recommendations strictly for this owner's sessions.
 func BuildOwnerHandoffsSQL(owner *OwnerConfig) (string, error) {
-	if !safeIdentRe.MatchString(owner.OwnerID) {
-		return "", fmt.Errorf("unsafe owner_id %q", owner.OwnerID)
+	inAuthors, err := sqlInClause(owner.AllowedAuthorIDs())
+	if err != nil {
+		return "", err
 	}
-	return fmt.Sprintf(`WITH latest AS (
+	return fmt.Sprintf(`WITH owner_sessions AS (
+  SELECT
+    json_extract(raw_json, '$.fields.session_id') AS session_id,
+    json_extract(raw_json, '$.fields.project_name') AS project_name,
+    json_extract(raw_json, '$.fields.title') AS title,
+    ROW_NUMBER() OVER (PARTITION BY json_extract(raw_json, '$.fields.session_id') ORDER BY datetime("$when") DESC) AS rn
+  FROM v_messages
+  WHERE "$type" = 'AgentSessionTwin'
+    AND json_extract(raw_json, '$.fields.author_id') IN %s
+),
+latest AS (
   SELECT
     "$when" AS advised_at,
     json_extract(raw_json, '$.fields.session_id') AS session_id,
@@ -177,19 +189,31 @@ func BuildOwnerHandoffsSQL(owner *OwnerConfig) (string, error) {
     json_extract(raw_json, '$.fields.provider') AS provider,
     COALESCE(CAST(json_extract(raw_json, '$.fields.context_tokens') AS INTEGER), 0) AS context_tokens,
     ROUND(COALESCE(CAST(json_extract(raw_json, '$.fields.cache_hit_ratio') AS REAL), 0.0) * 100.0, 1) AS cache_pct,
+    ROUND(COALESCE(CAST(json_extract(raw_json, '$.fields.cost_usd') AS REAL), 0.0), 2) AS cost_usd,
     ROUND(COALESCE(CAST(json_extract(raw_json, '$.fields.estimated_savings_usd') AS REAL), 0.0), 2) AS estimated_savings_usd,
     COALESCE(CAST(json_extract(raw_json, '$.fields.reread_breakeven_tokens') AS INTEGER), 0) AS reread_breakeven_tokens,
     json_extract(raw_json, '$.fields.reason') AS reason,
     ROW_NUMBER() OVER (PARTITION BY json_extract(raw_json, '$.fields.session_id') ORDER BY datetime("$when") DESC) AS rn
   FROM v_messages
   WHERE "$type" = 'HandoffRecommendation'
-    AND json_extract(raw_json, '$.fields.session_id') LIKE '%s:%%'
 )
-SELECT advised_at, session_id, project_id, provider, context_tokens, cache_pct, estimated_savings_usd, reread_breakeven_tokens, reason
-FROM latest
-WHERE rn = 1
-ORDER BY advised_at DESC
-LIMIT 50`, owner.OwnerID), nil
+SELECT
+  l.advised_at,
+  l.session_id,
+  COALESCE(o.project_name, l.project_id) AS project_name,
+  COALESCE(o.title, l.session_id) AS title,
+  l.provider,
+  l.context_tokens,
+  l.cache_pct,
+  l.cost_usd,
+  l.estimated_savings_usd,
+  l.reread_breakeven_tokens,
+  l.reason
+FROM latest l
+INNER JOIN owner_sessions o ON o.session_id = l.session_id AND o.rn = 1
+WHERE l.rn = 1
+ORDER BY l.estimated_savings_usd DESC, l.context_tokens DESC
+LIMIT 50`, inAuthors), nil
 }
 
 // BuildOwnerFormatAlertsSQL returns schema drift alerts strictly for this owner's sessions.
