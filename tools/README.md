@@ -5,7 +5,8 @@ This zero-dependency Go module lets external collaborators analyze their own **A
 1. **`quirebook-push`** (runs on the guest's laptop — Linux, macOS, or Windows):
    - Scans local `~/.claude`, `~/.gemini/antigravity-cli/brain`, `~/.codex` (`$CODEX_HOME`), and `~/.cursor/projects/*/agent-transcripts` logs plus optional `--projects-dir` fixed-context files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `MEMORY.md`, `.cursorrules`, `.cursor/rules/*.mdc`).
    - Scrubs secrets deterministically on the guest's machine **before** upload.
-   - **Never uploads raw transcripts** — only numeric FinOps telemetry, edited relative file paths, and redacted titles.
+   - **Never uploads raw transcripts, source code, or file contents** — only numeric FinOps telemetry and structural metadata.
+   - Supports **`--privacy-strict`** (or `QUIREBOOK_PRIVACY_STRICT=1`) for **zero-text anonymous mode**: reuses the agent's conversation UUID/hash (`conv:<uuid>`) as the title, hashes project names (`proj-<8hex>`) and hostname (`host-<8hex>`), and omits git branches and edited file paths completely.
    - Supports `--dry-run` and `--dry-run --print-json` so any guest can audit every byte before sending.
 
 2. **`quirebook-gateway`** (runs beside your `bindu-root`, exposed via Cloudflare Tunnel or reverse proxy):
@@ -13,6 +14,30 @@ This zero-dependency Go module lets external collaborators analyze their own **A
    - Authenticates each guest via a personal Bearer token stored **only as SHA-256** in `owners.json` (mode `0600`).
    - `POST /api/v1/ingest` forcibly stamps `author_id`, `author_name`, `$group = "quirebook-<owner>"`, and namespaced `session_id` / `project_id`, then publishes validated SEPN envelopes into Bindu's official `mqtt_integration` TLS port (`bindu/in`).
    - `GET /` and `GET /api/v1/dashboard` render a private, browser-locale-aware dashboard executing strictly server-filtered read-only queries against Bindu's official `POST /api/v1/messages/sql` endpoint.
+   - Logs structured access/auth events (`[portal]`, `[auth]`, `[dashboard]`, `[ingest]` with `CF-Connecting-IP` and `CF-IPCountry`, **never** tokens or hashes), inspectable via `./scripts/access_log.sh`.
+
+---
+
+## Privacy & Data Transparency (`Standard` vs `--privacy-strict`)
+
+Nothing uploaded via `quirebook-push` is ever forwarded to an external LLM (it only emits `RawSessionDelta` and `ProjectContextAudit`, never `RawSessionTranscriptDigest`).
+
+| Data Category | Standard Mode | `--privacy-strict` (`QUIREBOOK_PRIVACY_STRICT=1`) |
+| :--- | :--- | :--- |
+| **Raw transcripts, prompts, replies, code, diffs, file contents** | Never uploaded | Never uploaded |
+| **Absolute paths (`/home/<user>/...`, `cwd`)** | Never uploaded | Never uploaded |
+| **Known secrets (PEM keys, `sk-*`, `gh*_*`, `AKIA*`, `AIza*`, `AQ.*`, JWTs, `password=...`)** | Redacted locally & in gateway | Redacted + zero free text uploaded |
+| **Session title (`title`)** | Scrubbed title / first 80 chars of first prompt | Reuses agent conversation hash (`conv:<uuid>` / `conv-<8hex>`) — **0 prompt text** |
+| **Project (`project_id` / `project_name`)** | Repo folder name | Deterministic hash (`proj-<8hex>`) — keeps sessions & audits correlated with 0 repo/client names |
+| **Machine (`machine_id`)** | Sanitized hostname (or `--machine`) | Deterministic hash (`host-<8hex>`) unless `--machine` is explicitly passed |
+| **Git branch (`git_branch`) & edited files (`files_edited_csv`)** | Branch name + relative file paths | Omitted (`""`) |
+| **Fixed-context audit (`ProjectContextAudit`)** | Byte/token counts + standard instruction filenames (`AGENTS.md`, `CLAUDE.md`, `.cursorrules`, etc.) | Same counts + generic tool filenames only (**never file contents**) |
+| **Numeric FinOps & health metrics** | Tokens, cache hit %, est. USD cost, handoff savings, counts, timestamps, schema health | Same (100% preserved) |
+
+Guests can verify every single field locally before uploading with:
+```bash
+./quirebook-push --privacy-strict --projects-dir ~/projects --dry-run --print-json
+```
 
 ---
 
@@ -57,6 +82,15 @@ export BINDU_AUTH_PASS="<strong-password>"
 ### 4. Expose via Cloudflare Tunnel (Optional)
 
 Add a single HTTP route in your Cloudflare Tunnel pointing `https://quirebook.example.com` → `http://127.0.0.1:8787`. No extra MQTT port or self-signed CA installation is needed on guest laptops.
+
+### 5. Monitor Guest Access & Auth Logs
+
+```bash
+./scripts/access_log.sh                       # Per-owner summary + last 30 events (7 days)
+./scripts/access_log.sh --since "24 hours ago"
+./scripts/access_log.sh --owner alice
+./scripts/access_log.sh --follow              # Live tail
+```
 
 ---
 

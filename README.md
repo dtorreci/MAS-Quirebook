@@ -326,11 +326,27 @@ flowchart LR
 
 ### Security & Privacy Guarantees
 
-1. **Zero raw transcripts leave the guest's machine:** `quirebook-push` uses only the Go standard library (zero third-party dependencies). It parses logs locally, scrubs secrets deterministically, and uploads only numeric FinOps telemetry, relative edited file paths, and redacted session titles. Any guest can audit every byte before uploading with `--dry-run --print-json`.
-2. **True server-side owner isolation:** Guests never receive Bindu credentials or direct access to `POST /api/v1/messages/sql`. Each guest authenticates with a personal Bearer token stored **only as a SHA-256 digest** in `owners.json` (mode `0600`, hot-reloaded automatically on edit).
-3. **Unforgeable provenance & namespacing:** On `POST /api/v1/ingest`, `quirebook-gateway` forcibly overwrites `author_id`, `author_name`, `$group = "quirebook-<owner>"`, `session_id = "<owner>:<sid>"`, and `project_id = "<owner>:<proj>"` before publishing to Bindu's official `mqtt_integration` TLS port (`bindu/in`).
-4. **Least-privilege Bindu integration:** The gateway talks to `bindu-root` using a dedicated Bindu `application`-role account (no admin privileges) with strict Bindu Cluster Root CA TLS verification (`GET /api/v1/ca.crt`), and every dashboard query filters strictly on the authenticated owner — protecting both other guests and every unrelated Bindu solution on the same host.
-5. **1-Screen Executive Overview & Snapshot Mode:** The built-in web portal opens directly into a compact, browser-locale-aware 1-screen overview (with a **Snapshot Mode** toggle for clean, zero-scroll screenshots) plus full searchable tabs for Sessions, FinOps, Fixed-Context Audits, Conflicts/Drift, and CLI Push snippets.
+1. **Zero raw transcripts or source code leave the guest's machine:** `quirebook-push` uses only the Go standard library (zero third-party dependencies). It parses logs locally, never sends prompts, assistant replies, code snippets, diffs, terminal output, file contents, or `/home/<user>` absolute paths, and **never forwards guest uploads to external LLMs** (Gemini/Ollama only run on explicit local host `SessionTranscriptExtractRequest` events).
+2. **Deterministic secret scrubbing (double-checked):** Both `quirebook-push` (client-side) and `quirebook-gateway` (server-side) deterministically redact private keys (`-----BEGIN ... PRIVATE KEY-----`), `sk-*`, `gh*_*`, AWS `AKIA/ASIA*`, Slack `xox*-*`, Google `AIza*`/`AQ.*`, `qb_*` tokens, JWTs (`eyJ...`), and `password/secret/token/api_key=...` patterns before anything reaches Bindu.
+3. **Zero-Text Anonymous Mode (`--privacy-strict` / `QUIREBOOK_PRIVACY_STRICT=1`):** For guests working under client NDAs or regulated projects, `--privacy-strict` strips **all human-authored text, repository names, git branches, edited file paths, and hostnames** — reusing the agent's own conversation UUID (`conv:<uuid>`) as the session title so recommendations still map 1:1 to local sessions (`claude --resume <id>` / `~/.gemini/antigravity-cli/brain/<id>`).
+4. **Full pre-upload auditability:** Any guest can inspect 100% of the exact JSON payload before a single byte hits the network via `quirebook-push --privacy-strict --dry-run --print-json`.
+5. **True server-side owner isolation & unforgeable provenance:** Guests never receive Bindu credentials or direct SQL access. Each guest authenticates with a personal Bearer token stored **only as a SHA-256 digest** in `owners.json` (mode `0600`, hot-reloaded automatically). On `POST /api/v1/ingest`, `quirebook-gateway` forcibly stamps `author_id`, `author_name`, `$group = "quirebook-<owner>"`, `session_id = "<owner>:<sid>"`, and `project_id = "<owner>:<proj>"` before publishing via Bindu's official TLS `mqtt_integration` (`bindu/in`), and every dashboard query filters strictly on the authenticated owner via a least-privilege Bindu `application`-role account with Cluster Root CA verification.
+
+#### Exact Data Transparency Matrix (Standard vs `--privacy-strict`)
+
+| Field / Data Category | Standard Mode | `--privacy-strict` (Recommended for Confidential Work) |
+| :--- | :--- | :--- |
+| **Raw prompts, replies, code, diffs, file contents** | **Never uploaded** | **Never uploaded** |
+| **Absolute paths (`/home/<user>/...`, `cwd`)** | **Never uploaded** | **Never uploaded** |
+| **Known API keys, tokens, passwords, JWTs, PEMs** | Scrubbed locally (`[redacted]`) | Scrubbed locally + zero free text uploaded |
+| **External LLM / Gemini forwarding** | **Never triggered** by `quirebook-push` | **Never triggered** by `quirebook-push` |
+| **Session title (`title`)** | Scrubbed title or first 80 chars of first prompt | **Agent conversation UUID reused** (`conv:<uuid>` or `conv-<8hex>`) — **0 prompt text** |
+| **Project (`project_id` / `project_name`)** | Repository folder name | **Deterministic SHA-256 hash** (`proj-<8hex>`) — correlates FinOps & audits with 0 repo/client names |
+| **Machine label (`machine_id`)** | Sanitized hostname (or `--machine`) | **Deterministic SHA-256 hash** (`host-<8hex>`) unless `--machine` is explicitly set |
+| **Git branch (`git_branch`)** | Active branch name | **Omitted** (`""`) |
+| **Edited file paths (`files_edited_csv`)** | Relative paths within repo (for conflict radar) | **Omitted** (`""`) |
+| **Fixed-context audit (`ProjectContextAudit`)** | Byte/token counts + generic filenames (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `MEMORY.md`, `.cursorrules`) | Same counts + generic tool filenames only (**never file contents**) |
+| **Numeric FinOps & health telemetry** | Tokens, cache hit %, est. USD cost, handoff savings, prompt/turn counts, timestamps, format health | Same (100% full FinOps & handoff analytics preserved) |
 
 ### Quick Start for Guests (Third-Party Laptop — No Go Required)
 
@@ -364,6 +380,11 @@ Then open `https://quirebook.your-domain.example` in your browser and sign in wi
 - **Provision or rotate a guest token** (hot-reloaded immediately, zero restart needed):
   ```bash
   ./tools/scripts/add_owner.sh <guest_id> "<Display Name>" ~/.config/quirebook-gateway/owners.json
+  ```
+- **Inspect per-owner portal, login, and push activity** from `journald` (never logs tokens or hashes):
+  ```bash
+  ./tools/scripts/access_log.sh            # Summary by owner + last 30 events
+  ./tools/scripts/access_log.sh --follow   # Live access stream
   ```
 - **Run the live end-to-end isolation smoke test** against your running `bindu-root`:
   ```bash
