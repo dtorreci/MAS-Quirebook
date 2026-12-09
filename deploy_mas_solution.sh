@@ -148,6 +148,10 @@ echo "  • 0f. Running Go unit tests & strict BPR Plugin Doctor (bindu-quireboo
   --source "${SCRIPT_DIR}/bindu-quirebook-plugin" \
   --config "${SCRIPT_DIR}/poc_message_types.json" \
   --strict
+"${STUDIO_BIN}" plugin certify \
+  --source "${SCRIPT_DIR}/bindu-quirebook-plugin" \
+  --config "${SCRIPT_DIR}/poc_message_types.json" \
+  --dry-run --strict
 
 echo "  • 0g. Validating Level 3 Solution Manifest (solution.json --strict)..."
 "${STUDIO_BIN}" solution validate \

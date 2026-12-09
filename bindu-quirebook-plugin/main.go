@@ -941,7 +941,6 @@ func AuditSolutionsDir(rootDir string) ([]map[string]any, error) {
 		}
 
 		audits = append(audits, map[string]any{
-			"$producer":             projID,
 			"project_id":            projID,
 			"project_name":          projName,
 			"team_share_policy":     teamPolicy,
