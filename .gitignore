@@ -1,5 +1,6 @@
 # Compiled Go binaries & certified plugin tarballs
 **/bin/
+**/dist/
 *.tar.gz
 certify-report.json
 

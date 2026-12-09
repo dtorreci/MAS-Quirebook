@@ -60,9 +60,21 @@ Add a single HTTP route in your Cloudflare Tunnel pointing `https://quirebook.ex
 
 ---
 
-## Guest Usage (Third-Party Laptop)
+## Guest Usage (Third-Party Laptop — No Go Required)
+
+Download the pre-built zero-dependency binary for your OS/architecture from [GitHub Releases](https://github.com/dtorreci/MAS-Quirebook/releases/latest) (`SHA256SUMS.txt` included):
+
+| Platform | Binary |
+| :--- | :--- |
+| Linux (x86_64 / ARM64) | `quirebook-push_linux_amd64` / `quirebook-push_linux_arm64` |
+| macOS (Apple Silicon / Intel) | `quirebook-push_darwin_arm64` / `quirebook-push_darwin_amd64` |
+| Windows (x86_64 / ARM64) | `quirebook-push_windows_amd64.exe` / `quirebook-push_windows_arm64.exe` |
 
 ```bash
+# Example: macOS Apple Silicon (replace darwin_arm64 with your platform)
+curl -fsSL https://github.com/dtorreci/MAS-Quirebook/releases/latest/download/quirebook-push_darwin_arm64 -o quirebook-push
+chmod +x quirebook-push
+
 # 1. Inspect locally first (zero network traffic)
 #    Use --privacy-strict (or QUIREBOOK_PRIVACY_STRICT=1) for zero-text anonymous mode:
 #    - Reuses the agent's conversation UUID/hash as title (0 prompt text)
@@ -75,6 +87,8 @@ export QUIREBOOK_GATEWAY_URL="https://quirebook.example.com"
 export QUIREBOOK_TOKEN="qb_alice_..."
 ./quirebook-push --privacy-strict --projects-dir ~/projects
 ```
+
+*(Windows PowerShell: `Invoke-WebRequest https://github.com/dtorreci/MAS-Quirebook/releases/latest/download/quirebook-push_windows_amd64.exe -OutFile quirebook-push.exe`.)*
 
 *(Omit `--privacy-strict` if you want readable repository names, git branches, scrubbed session titles, and concurrent file-edit conflict detection across your own live sessions.)*
 

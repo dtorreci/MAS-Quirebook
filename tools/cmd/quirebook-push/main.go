@@ -24,6 +24,8 @@ import (
 	"github.com/dtorreci/MAS-Quirebook/tools/pkg/scanner"
 )
 
+var version = "1.0.0"
+
 type ingestResponse struct {
 	OK               bool   `json:"ok"`
 	OwnerID          string `json:"owner_id"`
@@ -58,7 +60,13 @@ func main() {
 	printJSON := flag.Bool("print-json", false, "With --dry-run, print the exact JSON payload that would be uploaded")
 	insecure := flag.Bool("insecure", false, "Skip TLS certificate verification (local dev only)")
 	timeout := flag.Duration("timeout", 30*time.Second, "HTTP upload timeout")
+	showVersion := flag.Bool("version", false, "Print quirebook-push version and exit")
 	flag.Parse()
+
+	if *showVersion {
+		fmt.Printf("quirebook-push %s\n", version)
+		return
+	}
 
 	var since time.Time
 	if *sinceHours > 0 {
@@ -133,7 +141,7 @@ func main() {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(*token))
-	req.Header.Set("User-Agent", "quirebook-push/1.0.0")
+	req.Header.Set("User-Agent", "quirebook-push/"+version)
 
 	httpClient := &http.Client{
 		Timeout: *timeout,

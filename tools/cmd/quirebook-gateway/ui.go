@@ -705,13 +705,16 @@ async function loadDashboard() {
 
   const origin = window.location.origin;
   document.getElementById('cli-snippet').textContent =
+    '# 0. Download pre-built binary (no Go needed — linux/darwin/windows, amd64/arm64):\n' +
+    '#    https://github.com/dtorreci/MAS-Quirebook/releases/latest\n' +
+    '#    Example (macOS Apple Silicon): curl -fsSL https://github.com/dtorreci/MAS-Quirebook/releases/latest/download/quirebook-push_darwin_arm64 -o quirebook-push && chmod +x quirebook-push\n\n' +
     '# 1. Preview locally first (zero network traffic)\n' +
     '#    Add --privacy-strict to reuse agent conversation UUIDs (0 prompts, 0 repo/branch/file names, 0 hostname)\n' +
-    'quirebook-push --privacy-strict --projects-dir ~/projects --dry-run --print-json\n\n' +
+    './quirebook-push --privacy-strict --projects-dir ~/projects --dry-run --print-json\n\n' +
     '# 2. Push telemetry to your isolated Bindu partition\n' +
     'export QUIREBOOK_GATEWAY_URL="' + origin + '"\n' +
     'export QUIREBOOK_TOKEN="<your-personal-token>"\n' +
-    'quirebook-push --privacy-strict --projects-dir ~/projects\n\n' +
+    './quirebook-push --privacy-strict --projects-dir ~/projects\n\n' +
     '# (Omit --privacy-strict if you prefer readable repo names, branches & scrubbed titles)';
 }
 

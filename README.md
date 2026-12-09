@@ -332,22 +332,26 @@ flowchart LR
 4. **Least-privilege Bindu integration:** The gateway talks to `bindu-root` using a dedicated Bindu `application`-role account (no admin privileges) with strict Bindu Cluster Root CA TLS verification (`GET /api/v1/ca.crt`), and every dashboard query filters strictly on the authenticated owner — protecting both other guests and every unrelated Bindu solution on the same host.
 5. **1-Screen Executive Overview & Snapshot Mode:** The built-in web portal opens directly into a compact, browser-locale-aware 1-screen overview (with a **Snapshot Mode** toggle for clean, zero-scroll screenshots) plus full searchable tabs for Sessions, FinOps, Fixed-Context Audits, Conflicts/Drift, and CLI Push snippets.
 
-### Quick Start for Guests (Third-Party Laptop)
+### Quick Start for Guests (Third-Party Laptop — No Go Required)
+
+Download the pre-built binary for your platform from [GitHub Releases](https://github.com/dtorreci/MAS-Quirebook/releases/latest) (`linux`/`darwin`/`windows`, `amd64`/`arm64`):
 
 ```bash
-# 1. Clone and enter the zero-dependency Go tools module
-git clone https://github.com/dtorreci/MAS-Quirebook.git
-cd MAS-Quirebook/tools
+# macOS (Apple Silicon) — swap darwin_arm64 for darwin_amd64 or linux_amd64 / linux_arm64
+curl -fsSL https://github.com/dtorreci/MAS-Quirebook/releases/latest/download/quirebook-push_darwin_arm64 -o quirebook-push
+chmod +x quirebook-push
 
-# 2. Preview locally first (zero network traffic; add --print-json to audit every field)
-go run ./cmd/quirebook-push --projects-dir ~/projects --dry-run
+# 1. Preview locally first (zero network traffic; --privacy-strict reuses agent conversation UUIDs)
+./quirebook-push --privacy-strict --projects-dir ~/projects --dry-run --print-json
 
-# 3. Push redacted FinOps metrics to your private owner partition
-go run ./cmd/quirebook-push \
+# 2. Push telemetry to your private owner partition
+./quirebook-push --privacy-strict \
   --gateway https://quirebook.your-domain.example \
   --token 'qb_<owner>_...' \
   --projects-dir ~/projects
 ```
+
+*(On Windows PowerShell, download `quirebook-push_windows_amd64.exe` or `quirebook-push_windows_arm64.exe` from the [latest release](https://github.com/dtorreci/MAS-Quirebook/releases/latest) and run it directly. Prefer building from source? Run `go run ./cmd/quirebook-push` inside `tools/`.)*
 
 Then open `https://quirebook.your-domain.example` in your browser and sign in with your personal token.
 
