@@ -135,3 +135,125 @@ flowchart TD
 # 3. Deploy to Bindu Root (local Ollama default, or --with-gemini for Google AI Studio)
 ./deploy_mas_solution.sh --with-gemini --auth <user:pass> --yes
 ```
+
+---
+
+## 6. Bindu Console Dashboards Gallery & Column Reference
+
+All 7 dashboards are declaratively defined in [`poc_dashboards.json`](./poc_dashboards.json) with self-documenting column headers. Below is each dashboard preview (rendered from real verified Agy + `~/solutions` + Gemini / CEL outputs) together with its **column-by-column hint guide**.
+
+---
+
+### 6.1 Multi-Agent Sessions & Handoff Radar (`quirebook-today-sessions`)
+
+![Multi-Agent Sessions & Handoff Radar](docs/img/01-today-sessions.svg)
+
+| Column | What it means & how to read it |
+| :--- | :--- |
+| **Last Seen (UTC)** | Timestamp of the most recent update persisted for this `AgentSessionTwin`. |
+| **Agent Provider** | Coding agent engine (`antigravity`, `claude_code`, `gemini_cli`, `codex`, `ollama_agent`). |
+| **Project** | Repository inferred automatically from edited file paths (e.g., `/solutions/<repo>/...`) or Git root. |
+| **Session Title** | Custom session title, AI summary title, or first 80 characters of the first human prompt. |
+| **Status** | Current lifecycle state (`in_progress`, `blocked`, `completed`, `abandoned`, `exploratory`). |
+| **Live** | `1` if the agent session was active in the last 5 minutes (or has a live PID); `0` otherwise. |
+| **Context Tokens** | Active context window size on the last turn (`input_tokens + cache_read_tokens`). **≥ 200.000** triggers a handoff advisory. |
+| **Cache Hit %** | Share of input tokens served from prompt cache. **> 70 %** is healthy; lower values indicate cache expiration or prompt churn. |
+| **Est. Spend (USD)** | Equivalent API spend estimated from per-turn model usage (formatted in `es_ES` locale: `,` decimal, `.` thousands). |
+| **Handoff Savings** | Counterfactual USD savings if the session had been handed off past 200k tokens. Negative values mean cutting right before finishing would have cost more than continuing. |
+| **Handoff Advised** | `1` when deterministic FinOps thresholds recommend starting a clean handoff session; `0` when safe to continue. |
+| **Share Policy** | Effective sharing policy resolved by the **stricter-only lattice** (`off < review < auto`) combining team rules and local overrides. |
+
+---
+
+### 6.2 Spend & Counterfactual Handoff Savings by Project (`quirebook-finops-by-project`)
+
+![Spend & Counterfactual Handoff Savings by Project](docs/img/02-finops-by-project.svg)
+
+| Column | What it means & how to read it |
+| :--- | :--- |
+| **Project Repository** | Aggregated repository name across all sessions and providers. |
+| **Total Spend (USD equiv.)** | Sum of estimated USD spend across the latest snapshot of each session in that repository. |
+| **Handoff Savings Potential (USD)** | Sum of positive counterfactual handoff savings (`> 0`) if sessions exceeding 200k tokens had been split cleanly. |
+
+---
+
+### 6.3 Fixed Context Token Tax Audit (`quirebook-fixed-context-audit`)
+
+![Fixed Context Token Tax Audit](docs/img/03-fixed-context-audit.svg)
+
+| Column | What it means & how to read it |
+| :--- | :--- |
+| **Project Repository** | Directory audited under `~/solutions`. |
+| **Fixed Tokens / Turn** | Estimated tokens (`bytes / 3.5`) of always-loaded instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `MEMORY.md`) sent on **every single turn**. Target: **≤ 2.500 tokens**. |
+| **Total Bytes** | Combined byte size of all detected fixed-context files in the repository. |
+| **Heavy Warning** | `1` when `Fixed Tokens / Turn > 2.500` (recommended action: move long reference docs out of `AGENTS.md` into `docs/`). |
+| **Team Share Policy** | Project-level sharing baseline (`off`, `review`, `auto`) read from `.quirebook/project.json` (defaults to `review`). |
+| **Audited Context Files** | Exact instruction files counted in this repository. |
+
+---
+
+### 6.4 Real-Time Multi-Session File Conflict Radar (`quirebook-conflict-radar`)
+
+![Real-Time Multi-Session File Conflict Radar](docs/img/04-conflict-radar.svg)
+
+| Column | What it means & how to read it |
+| :--- | :--- |
+| **Detected At (UTC)** | Moment the CEL reactor detected overlapping edits (`< 300 µs`, zero AI). |
+| **Project** | Repository where the collision occurred. |
+| **Severity** | `high` when **both** sessions are live simultaneously; `medium` when both edited the same file within 24 hours. |
+| **Triggering Session** | Session whose latest edit triggered the collision check. |
+| **Conflicting Peer Session(s)** | Other active session ID(s) touching the same relative file(s). |
+| **Overlapping Files** | Relative paths modified by `Edit`/`Write` in multiple sessions. *(An empty table in production means zero active collisions.)* |
+| **Actionable Collision Advisory** | Deterministic guidance to coordinate or isolate a Git worktree before merging. |
+
+---
+
+### 6.5 Mesh WorkBoard Kanban & WIP Guard (`quirebook-workboard-kanban`)
+
+![Mesh WorkBoard Kanban & WIP Guard](docs/img/05-workboard-kanban.svg)
+
+| Column | What it means & how to read it |
+| :--- | :--- |
+| **Project** | Target project identifier. |
+| **Column** | Current Kanban lane (`blocked`, `doing`, `todo`, `backlog`, `done`). |
+| **Work Card Title** | Human-created or human-accepted work item (AI emits `WorkCardProposal`, never mutates the board directly). |
+| **Assignee** | Operator who claimed the card (`WorkCardCommand` action `claim`). |
+| **Assignee Doing Count** | Total non-deleted cards currently in `doing` for that assignee. |
+| **WIP Limit / Person** | Maximum concurrent `doing` cards configured for the project (default `3`, `0` = unlimited). |
+| **WIP Exceeded** | `1` when claiming or moving this card exceeds the per-person WIP limit (warning flag, never silently drops work). |
+| **Last Updated By / Updated At** | Immutable ledger provenance of who performed the last state transition and when. |
+
+---
+
+### 6.6 Federated Sanitized Knowledge Cards (`quirebook-knowledge-cards`)
+
+![Federated Sanitized Knowledge Cards](docs/img/06-knowledge-cards.svg)
+
+| Column | What it means & how to read it |
+| :--- | :--- |
+| **Updated At (UTC)** | Last update timestamp of the `SanitizedKnowledgeCard` Digital Twin. |
+| **Project / Agent Provider** | Project ID and coding agent (`antigravity`, `claude_code`, etc.). |
+| **Author** | Operator display name (never raw email or system home path). |
+| **Publish Gate** | `pending_review` (waiting for human `HandoffDecisionEvent` approval under `review` policy) or `published`. |
+| **Session Outcome Status** | Validated enum (`completed`, `in_progress`, `blocked`, `abandoned`, `exploratory`). |
+| **Sanitized Title / Key Outcome** | Structured engineering summary produced by Gemini/Ollama from a secret-scrubbed transient digest (`persist: false`). Never contains raw transcripts. |
+| **Open Next Steps** | Remaining tasks that also feed `WorkCardProposal` and clean handoff prompts. |
+| **Cost** | Session USD spend if `show_costs = true` on the project, otherwise **`oculto`** (masked by deterministic CEL policy). |
+
+---
+
+### 6.7 Schema Drift Sentinel & Format Health (`quirebook-format-health`)
+
+![Schema Drift Sentinel & Format Health](docs/img/07-format-health.svg)
+
+| Column | What it means & how to read it |
+| :--- | :--- |
+| **Alerted At (UTC)** | Timestamp when upstream agent log schema drift was detected. |
+| **Agent Provider** | Provider whose JSONL format changed (`antigravity`, `claude_code`, etc.). |
+| **Severity** | `warning` if new unknown record types appeared; `critical` if broken/malformed lines occurred or unknown ratio > 15 %. |
+| **Affected Session** | Session ID where drift was observed. |
+| **Records Parsed** | Total JSONL lines parsed in that session. |
+| **Unknown Types** | Count of unrecognized record types skipped without aborting (`0` = healthy). |
+| **Broken Lines** | Count of unreadable JSON lines skipped (`0` = healthy). |
+| **New Unrecognized Types** | Exact new `type` strings observed so maintainers can capture an anonymized fixture and update `bindu-quirebook-plugin`. |
+| **Maintainer Guidance** | Actionable diagnostic next step. *(An empty table in production means 100 % healthy parsing with zero schema drift.)* |
