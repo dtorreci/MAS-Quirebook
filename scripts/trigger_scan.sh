@@ -6,7 +6,7 @@ STUDIO_BIN="${STUDIO_BIN:-$(command -v bindu-studio || echo "${HOME}/.local/bin/
 AUTH="${1:-${BINDU_STUDIO_AUTH:-}}"
 
 if [[ -z "${AUTH}" ]]; then
-  echo "Usage: $0 dtorreci:<password>   (or export BINDU_STUDIO_AUTH=dtorreci:<password>)" >&2
+  echo "Usage: $0 <user>:<password>   (or export BINDU_STUDIO_AUTH=<user>:<password>)" >&2
   exit 1
 fi
 

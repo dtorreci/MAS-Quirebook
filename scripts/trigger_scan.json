@@ -9,7 +9,7 @@
       "$id": "quirebook-manual-scan-001",
       "$producer": "quirebook-cli",
       "$type": "AgentSessionScanRequest",
-      "$user": "dtorreci",
+      "$user": "operator",
       "$when": "2026-12-09T18:06:00Z",
       "$where": {
         "locagram": "/"

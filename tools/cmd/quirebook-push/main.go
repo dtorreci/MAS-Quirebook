@@ -1,0 +1,169 @@
+// quirebook-push — Sovereign Micro-Emitter CLI for MAS-Quirebook
+//
+// Scans local coding-agent logs (Claude Code + Agy / Antigravity CLI) and optional
+// project instruction files (AGENTS.md / CLAUDE.md / GEMINI.md / MEMORY.md),
+// scrubs secrets deterministically on the user's own laptop, and pushes ONLY
+// numeric/structural FinOps deltas and redacted titles to a MAS-Quirebook gateway.
+//
+// Raw transcripts NEVER leave the local machine.
+package main
+
+import (
+	"bytes"
+	"crypto/tls"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/dtorreci/MAS-Quirebook/tools/pkg/scanner"
+)
+
+type ingestResponse struct {
+	OK               bool   `json:"ok"`
+	OwnerID          string `json:"owner_id"`
+	SessionsAccepted int    `json:"sessions_accepted"`
+	AuditsAccepted   int    `json:"audits_accepted"`
+	PublishedToBindu int    `json:"published_to_bindu"`
+	DashboardURL     string `json:"dashboard_url,omitempty"`
+	Error            string `json:"error,omitempty"`
+}
+
+func main() {
+	home, _ := os.UserHomeDir()
+	defaultClaude := ""
+	defaultAgy := ""
+	if home != "" {
+		defaultClaude = filepath.Join(home, ".claude")
+		defaultAgy = filepath.Join(home, ".gemini", "antigravity-cli", "brain")
+	}
+
+	gatewayURL := flag.String("gateway", strings.TrimSpace(os.Getenv("QUIREBOOK_GATEWAY_URL")), "MAS-Quirebook gateway base URL (e.g. https://quirebook.example.com) or env QUIREBOOK_GATEWAY_URL")
+	token := flag.String("token", strings.TrimSpace(os.Getenv("QUIREBOOK_TOKEN")), "Personal owner Bearer token (or env QUIREBOOK_TOKEN)")
+	claudeDir := flag.String("claude-dir", defaultClaude, "Path to local Claude Code directory (~/.claude)")
+	agyDir := flag.String("agy-dir", defaultAgy, "Path to local Agy / Antigravity brain directory")
+	projectsDir := flag.String("projects-dir", "", "Optional root folder of git repos to audit fixed-context files (AGENTS.md, CLAUDE.md, GEMINI.md, MEMORY.md)")
+	machineID := flag.String("machine", scanner.DefaultMachineID(), "Logical machine label (defaults to sanitized hostname)")
+	handoffAt := flag.Int("handoff-at", scanner.DefaultHandoffAt, "Context token threshold for counterfactual handoff simulation")
+	sinceHours := flag.Int("since-hours", 0, "Only include sessions modified within the last N hours (0 = all)")
+	dryRun := flag.Bool("dry-run", false, "Scan locally and print summary without sending anything over the network")
+	printJSON := flag.Bool("print-json", false, "With --dry-run, print the exact JSON payload that would be uploaded")
+	insecure := flag.Bool("insecure", false, "Skip TLS certificate verification (local dev only)")
+	timeout := flag.Duration("timeout", 30*time.Second, "HTTP upload timeout")
+	flag.Parse()
+
+	var since time.Time
+	if *sinceHours > 0 {
+		since = time.Now().Add(-time.Duration(*sinceHours) * time.Hour)
+	}
+
+	start := time.Now()
+	batch, sum, err := scanner.ScanWorkstation(scanner.ScanOptions{
+		ClaudeDir:        *claudeDir,
+		AgyDir:           *agyDir,
+		ProjectsDir:      *projectsDir,
+		MachineID:        *machineID,
+		HandoffThreshold: *handoffAt,
+		Since:            since,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "scan failed: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("MAS-Quirebook Local Scan (%s)\n", time.Since(start).Round(time.Millisecond))
+	fmt.Printf("  Machine:          %s\n", batch.MachineID)
+	fmt.Printf("  Sessions found:   %d (Agy: %d, Claude Code: %d)\n", sum.TotalSessions, sum.AgySessions, sum.ClaudeSessions)
+	fmt.Printf("  Projects audited: %d\n", sum.ProjectsAudited)
+	fmt.Printf("  Est. spend:       $%.2f  |  Counterfactual handoff savings: $%.2f\n", sum.TotalCostUSD, sum.TotalSavingsUSD)
+	fmt.Printf("  Secrets scrubbed: %d  |  Format drift alerts: %d\n", sum.TotalRedactions, sum.FormatDriftCount)
+	fmt.Printf("  Privacy check:    0 raw transcripts included (numeric/structural telemetry + redacted titles only)\n")
+
+	if *dryRun {
+		if *printJSON {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			if err := enc.Encode(batch); err != nil {
+				fmt.Fprintf(os.Stderr, "json encode error: %v\n", err)
+				os.Exit(1)
+			}
+		} else {
+			fmt.Println("\n[dry-run] No network request sent. Re-run with --print-json to inspect every byte, or omit --dry-run to push.")
+		}
+		return
+	}
+
+	if strings.TrimSpace(*gatewayURL) == "" {
+		fmt.Fprintln(os.Stderr, "\nerror: --gateway (or QUIREBOOK_GATEWAY_URL) is required unless --dry-run is set")
+		os.Exit(2)
+	}
+	if strings.TrimSpace(*token) == "" {
+		fmt.Fprintln(os.Stderr, "\nerror: --token (or QUIREBOOK_TOKEN) is required unless --dry-run is set")
+		os.Exit(2)
+	}
+	if len(batch.Sessions) == 0 && len(batch.Audits) == 0 {
+		fmt.Println("\nNothing to upload (0 sessions and 0 project audits found).")
+		return
+	}
+
+	payload, err := json.Marshal(batch)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "marshal failed: %v\n", err)
+		os.Exit(1)
+	}
+
+	endpoint := strings.TrimRight(*gatewayURL, "/") + "/api/v1/ingest"
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(payload))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "request build failed: %v\n", err)
+		os.Exit(1)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(*token))
+	req.Header.Set("User-Agent", "quirebook-push/1.0.0")
+
+	httpClient := &http.Client{
+		Timeout: *timeout,
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{
+				MinVersion:         tls.VersionTLS12,
+				InsecureSkipVerify: *insecure, //nolint:gosec // explicit opt-in for local dev
+			},
+		},
+	}
+
+	fmt.Printf("\nUploading %d bytes to %s...\n", len(payload), endpoint)
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "upload failed: %v\n", err)
+		os.Exit(1)
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	var res ingestResponse
+	_ = json.Unmarshal(body, &res)
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || !res.OK {
+		msg := res.Error
+		if msg == "" {
+			msg = strings.TrimSpace(string(body))
+		}
+		fmt.Fprintf(os.Stderr, "gateway rejected upload (HTTP %d): %s\n", resp.StatusCode, msg)
+		os.Exit(1)
+	}
+
+	fmt.Printf("Upload OK!\n")
+	fmt.Printf("  Owner:              %s\n", res.OwnerID)
+	fmt.Printf("  Sessions accepted:  %d\n", res.SessionsAccepted)
+	fmt.Printf("  Audits accepted:    %d\n", res.AuditsAccepted)
+	fmt.Printf("  Published to Bindu: %d\n", res.PublishedToBindu)
+	if res.DashboardURL != "" {
+		fmt.Printf("  Your private board: %s\n", res.DashboardURL)
+	}
+}

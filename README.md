@@ -289,3 +289,81 @@ All 7 dashboards are declaratively defined in [`poc_dashboards.json`](./poc_dash
 | **Broken Lines** | Count of unreadable JSON lines skipped (`0` = healthy). |
 | **New Unrecognized Types** | Exact new `type` strings observed so maintainers can capture an anonymized fixture and update `bindu-quirebook-plugin`. |
 | **Maintainer Guidance** | Actionable diagnostic next step. *(An empty table in production means 100 % healthy parsing with zero schema drift.)* |
+
+---
+
+## 8. Sharing Your Bindu Instance Safely — Owner-Isolated Portal & Micro-Emitter CLI
+
+Want to let a collaborator or friend analyze their own **Claude Code** or **Antigravity (Agy)** sessions using your hosted `bindu-root` — **without** asking them to install Bindu, **without** sharing your Bindu credentials, and **without** exposing your own sessions or any other Bindu solutions on the same host?
+
+The standalone, zero-dependency Go module under [`tools/`](tools/) provides two lightweight binaries designed specifically for safe multi-owner sharing:
+
+```mermaid
+flowchart LR
+    subgraph Guest["Guest Laptop (Linux / macOS / Windows — Zero Bindu Install)"]
+        LOGS["Local Logs<br/>~/.claude · ~/.gemini/antigravity-cli<br/>AGENTS/CLAUDE/GEMINI/MEMORY.md"]
+        CLI["quirebook-push (Pure Go CLI)<br/>Local Parser · Secret Scrubber<br/>Zero Raw Transcripts Uploaded"]
+        BROWSER["Browser<br/>1-Screen Overview · Snapshot Mode<br/>Full Drill-Down Tabs"]
+        LOGS --> CLI
+    end
+
+    subgraph Edge["Host Perimeter (Cloudflare Tunnel / Reverse Proxy + quirebook-gateway)"]
+        GW["quirebook-gateway (Go)<br/>SHA-256 Token Auth (owners.json 0600)<br/>Forced owner_id & $group Stamping<br/>Server-Enforced Owner SQL Filters"]
+    end
+
+    subgraph Bindu["Private Bindu Root (127.0.0.1 — Least-Privilege 'application' User)"]
+        MQTT["mqtt_integration (TLS :1885)<br/>bindu/in SEPN Ingress"]
+        CEL["CEL Reactors (< 300 us)<br/>Twin · Handoff · Conflict · Drift"]
+        SQL["Read-Only SQL API (TLS :8444)<br/>POST /api/v1/messages/sql"]
+        MQTT --> CEL --> SQL
+    end
+
+    CLI -->|"HTTPS POST /api/v1/ingest<br/>Bearer qb_<owner>_..."| GW
+    GW -->|"MQTT 3.1.1 over TLS (CA-verified)<br/>$group=quirebook-<owner>"| MQTT
+    BROWSER -->|"HTTPS GET / & /api/v1/dashboard<br/>HttpOnly Session Cookie"| GW
+    GW -->|"Owner-Scoped SELECT Only<br/>Zero Arbitrary SQL"| SQL
+```
+
+### Security & Privacy Guarantees
+
+1. **Zero raw transcripts leave the guest's machine:** `quirebook-push` uses only the Go standard library (zero third-party dependencies). It parses logs locally, scrubs secrets deterministically, and uploads only numeric FinOps telemetry, relative edited file paths, and redacted session titles. Any guest can audit every byte before uploading with `--dry-run --print-json`.
+2. **True server-side owner isolation:** Guests never receive Bindu credentials or direct access to `POST /api/v1/messages/sql`. Each guest authenticates with a personal Bearer token stored **only as a SHA-256 digest** in `owners.json` (mode `0600`, hot-reloaded automatically on edit).
+3. **Unforgeable provenance & namespacing:** On `POST /api/v1/ingest`, `quirebook-gateway` forcibly overwrites `author_id`, `author_name`, `$group = "quirebook-<owner>"`, `session_id = "<owner>:<sid>"`, and `project_id = "<owner>:<proj>"` before publishing to Bindu's official `mqtt_integration` TLS port (`bindu/in`).
+4. **Least-privilege Bindu integration:** The gateway talks to `bindu-root` using a dedicated Bindu `application`-role account (no admin privileges) with strict Bindu Cluster Root CA TLS verification (`GET /api/v1/ca.crt`), and every dashboard query filters strictly on the authenticated owner — protecting both other guests and every unrelated Bindu solution on the same host.
+5. **1-Screen Executive Overview & Snapshot Mode:** The built-in web portal opens directly into a compact, browser-locale-aware 1-screen overview (with a **Snapshot Mode** toggle for clean, zero-scroll screenshots) plus full searchable tabs for Sessions, FinOps, Fixed-Context Audits, Conflicts/Drift, and CLI Push snippets.
+
+### Quick Start for Guests (Third-Party Laptop)
+
+```bash
+# 1. Clone and enter the zero-dependency Go tools module
+git clone https://github.com/dtorreci/MAS-Quirebook.git
+cd MAS-Quirebook/tools
+
+# 2. Preview locally first (zero network traffic; add --print-json to audit every field)
+go run ./cmd/quirebook-push --projects-dir ~/projects --dry-run
+
+# 3. Push redacted FinOps metrics to your private owner partition
+go run ./cmd/quirebook-push \
+  --gateway https://quirebook.your-domain.example \
+  --token 'qb_<owner>_...' \
+  --projects-dir ~/projects
+```
+
+Then open `https://quirebook.your-domain.example` in your browser and sign in with your personal token.
+
+### Quick Start for Hosts (Bindu Operators)
+
+- **Install as a persistent `systemd --user` service** behind Cloudflare Tunnel or any HTTPS reverse proxy (auto-fetches Bindu's CA from `/api/v1/ca.crt` and provisions a dedicated `application`-role Bindu user):
+  ```bash
+  ./tools/scripts/install_gateway_service.sh
+  ```
+- **Provision or rotate a guest token** (hot-reloaded immediately, zero restart needed):
+  ```bash
+  ./tools/scripts/add_owner.sh <guest_id> "<Display Name>" ~/.config/quirebook-gateway/owners.json
+  ```
+- **Run the live end-to-end isolation smoke test** against your running `bindu-root`:
+  ```bash
+  ./tools/scripts/smoke_test_live.sh
+  ```
+
+See [`tools/README.md`](tools/README.md) for full configuration flags and deployment details.
