@@ -1,0 +1,10 @@
+{
+  "session_id": "115fd906",
+  "project_id": "rfid-mas-solution",
+  "provider": "antigravity",
+  "git_branch": "main",
+  "files_edited_csv": "README.md",
+  "redactions_count": 0,
+  "events_count": 2,
+  "compact_transcript": "### USER\nRevisa el flujo RFID en Bindu.\n### ASSISTANT\nValidados los reactores CEL y dashboard RFID."
+}
