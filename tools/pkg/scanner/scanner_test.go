@@ -182,3 +182,27 @@ func TestScanWorkstationPrivacyStrictMode(t *testing.T) {
 		}
 	}
 }
+
+func TestSimulateHandoffHighInitialContextNoRunaway(t *testing.T) {
+	// Regression test: resumed sessions starting >= 200k tokens must not trigger
+	// a fake handoff on every single turn and produce absurd negative savings (e.g. -$42 on $7 spend).
+	turns := make([]TurnUsage, 0, 30)
+	for i := 0; i < 30; i++ {
+		ctx := 240000 + i*7000
+		turns = append(turns, TurnUsage{
+			Model:           "gemini-3-pro",
+			InputTokens:     5000,
+			OutputTokens:    500,
+			CacheReadTokens: ctx - 5000,
+			ContextTokens:   ctx,
+		})
+	}
+	sim := SimulateHandoff(turns, DefaultHandoffPrompt, DefaultHandoffAt)
+	if sim.Handoffs > 3 {
+		t.Fatalf("runaway handoffs detected: got %d handoffs across 30 turns (expected <= 3)", sim.Handoffs)
+	}
+	if sim.SavingsUSD <= 0 {
+		t.Fatalf("expected positive savings for 30-turn 240k->443k session, got $%.4f (actual=$%.4f, counter=$%.4f)",
+			sim.SavingsUSD, sim.ActualCostUSD, sim.CounterfactualCostUSD)
+	}
+}

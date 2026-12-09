@@ -473,17 +473,107 @@ function jumpToHandoff(sessionId) {
   setTimeout(() => el.classList.remove('row-highlight'), 3200);
 }
 
+function fmtSavingsCell(val) {
+  const n = Number(val || 0);
+  if (n > 0.005) {
+    return '<span style="color:var(--green);font-weight:700">' + fmtUSD(n) + '</span>';
+  }
+  return '<span style="color:var(--muted)" title="Break-even not reached (splitting would not save cost yet)">\u2014</span>';
+}
+
+function classifyHandoff(r) {
+  const ctx = Number(r.context_tokens || 0);
+  const cache = Number(r.cache_pct || 0);
+  const cost = Number(r.cost_usd || 0);
+  const sav = Number(r.estimated_savings_usd ?? r.est_savings_usd ?? 0);
+  const brk = Number(r.reread_breakeven_tokens || 0);
+  const label = r.title || r.session_id || 'this session';
+  const proj = r.project_name || 'workspace';
+
+  if (ctx >= 120000 && cache < 75) {
+    return {
+      kind: 'cache_thrash',
+      actionable: true,
+      priority: 1,
+      badge: 'Fix Cache',
+      badgeClass: 'red',
+      btnLabel: 'Copy Isolation Prompt',
+      why: 'Low cache efficiency (' + fmtPct(cache) + ' at ' + fmtInt(ctx) + ' tok): repeated uncached input re-reads are inflating every turn. Isolate the active subtask in a clean chat and avoid editing early instructions mid-session.',
+      prompt: 'This session ("' + label + '" in "' + proj + '") is experiencing low prompt-cache efficiency (' + fmtPct(cache) + ' at ' + fmtInt(ctx) + ' tokens).\n\n' +
+        'Extract a minimal, self-contained Subtask Isolation Brief (<= 80 lines, ~1.500 tokens max) containing ONLY:\n' +
+        '1. The single active subtask & exact success criteria\n' +
+        '2. The 2-5 exact file paths needed right now (drop unrelated exploration history)\n' +
+        '3. Hard constraints or bugs already ruled out\n' +
+        'So a fresh chat can execute cleanly with >90% cache hits.'
+    };
+  }
+  if (sav >= 2.0) {
+    return {
+      kind: 'high_roi_marathon',
+      actionable: true,
+      priority: 2,
+      badge: 'Split Now',
+      badgeClass: 'red',
+      btnLabel: 'Copy State Handoff',
+      why: 'High-ROI marathon (' + fmtUSD(cost) + ' spend, ' + fmtPct(cache) + ' cache): splitting at 200k saves ~' + fmtUSD(sav) +
+        (brk > 0 ? ' (break-even up to ' + fmtInt(brk) + ' re-read tok)' : '') +
+        ' and avoids full-context cache rewrite risk after breaks.',
+      prompt: 'We are splitting this long marathon session ("' + label + '" in "' + proj + '", ' + fmtInt(ctx) + ' tokens, ' + fmtUSD(cost) + ' spend) to lock in ~' + fmtUSD(sav) + ' in savings.\n\n' +
+        'Produce a structured Executive State-Transfer Handoff (<= 220 lines, ~3.000 tokens max):\n' +
+        '1. Goal & verified current status (what is already done vs pending)\n' +
+        '2. Exact files modified/created and current git/service state\n' +
+        '3. Architectural decisions, invariants, and pitfalls already solved (so we never repeat them)\n' +
+        '4. Prioritized next steps & open questions to resume immediately without re-reading old logs.'
+    };
+  }
+  if (ctx >= 300000) {
+    return {
+      kind: 'mega_context',
+      actionable: true,
+      priority: 3,
+      badge: 'Quality Risk',
+      badgeClass: 'amber',
+      btnLabel: 'Copy Checkpoint Prompt',
+      why: 'Extreme context window (' + fmtInt(ctx) + ' tok, ' + fmtPct(cache) + ' cache): past 300k, reasoning accuracy degrades ("lost in the middle") and turn latency rises even with high cache hits. Checkpoint state into a fresh thread.',
+      prompt: 'This session ("' + label + '" in "' + proj + '") has reached ' + fmtInt(ctx) + ' tokens, where long-context noise hurts accuracy and speed.\n\n' +
+        'Generate a clean Milestone Checkpoint (<= 150 lines, ~2.000 tokens max) that:\n' +
+        '1. Freezes confirmed facts, working commands, and file paths\n' +
+        '2. Discards dead-end investigations, old error traces, and superseded attempts\n' +
+        '3. Lists the exact remaining tasks for a fresh high-signal conversation.'
+    };
+  }
+  if (sav >= 0.15) {
+    return {
+      kind: 'moderate_roi',
+      actionable: true,
+      priority: 4,
+      badge: 'Split if Cont.',
+      badgeClass: 'amber',
+      btnLabel: 'Copy Light Handoff',
+      why: 'Crossed 200k (' + fmtInt(ctx) + ' tok, ' + fmtPct(cache) + ' cache) with modest savings (' + fmtUSD(sav) + '). Worth splitting if you have several turns left; skip if you are wrapping up.',
+      prompt: 'Produce a lightweight Continuation Note (<= 70 lines, ~1.200 tokens) for "' + label + '" in "' + proj + '":\n' +
+        '1. Current status (2-3 bullets)\n' +
+        '2. Exact files currently in progress\n' +
+        '3. The next 2-3 concrete steps to finish cleanly in a new chat.'
+    };
+  }
+  return {
+    kind: 'watch_only',
+    actionable: false,
+    priority: 5,
+    badge: 'No ROI Yet',
+    badgeClass: '',
+    btnLabel: 'Copy Quick Note',
+    why: 'Crossed 200k near session end (' + fmtInt(ctx) + ' tok, ' + fmtPct(cache) + ' cache) \u2014 break-even not reached (too few turns after 200k to recover summary cost). No handoff needed unless you reopen this chat for more work.',
+    prompt: 'Give a 5-bullet Quick Resume Recap (<= 35 lines) of what was achieved and what remains in "' + label + '" ("' + proj + '") in case we reopen this task later.'
+  };
+}
+
 function copyHandoffPrompt(idx, btn) {
   const r = currentHandoffs[idx];
   if (!r) return;
-  const promptText =
-    'We are handing off this session ("' + (r.title || r.session_id) + '" in project "' + (r.project_name || 'workspace') +
-    '", currently at ' + fmtInt(r.context_tokens) + ' tokens) to a fresh conversation to avoid repeated full-context cache rewrites.\n\n' +
-    'Please produce a concise handoff note (<= 250 lines, ~3.000 tokens max) with:\n' +
-    '1. Goal & current status\n' +
-    '2. Concrete changes completed & exact file paths modified\n' +
-    '3. Key architectural decisions, constraints, and errors already solved\n' +
-    '4. Exact next steps and any open questions so a fresh session can resume immediately without re-reading old logs.';
+  const diag = classifyHandoff(r);
+  const promptText = diag.prompt;
   navigator.clipboard.writeText(promptText).then(() => {
     const prev = btn.textContent;
     btn.textContent = 'Copied!';
@@ -675,19 +765,24 @@ async function loadDashboard() {
       });
     }
   }
-  currentHandoffs = Array.from(bySid.values()).sort((a, b) =>
-    Number(b.estimated_savings_usd || 0) - Number(a.estimated_savings_usd || 0) ||
-    Number(b.context_tokens || 0) - Number(a.context_tokens || 0)
-  );
+  currentHandoffs = Array.from(bySid.values()).sort((a, b) => {
+    const da = classifyHandoff(a), db = classifyHandoff(b);
+    return (da.priority - db.priority) ||
+      (Number(b.estimated_savings_usd || 0) - Number(a.estimated_savings_usd || 0)) ||
+      (Number(b.context_tokens || 0) - Number(a.context_tokens || 0));
+  });
+  const actionableHandoffs = currentHandoffs.filter(h => classifyHandoff(h).actionable);
+  const watchOnlyCount = currentHandoffs.length - actionableHandoffs.length;
 
-  document.getElementById('cnt-handoffs').textContent = currentHandoffs.length;
+  document.getElementById('kpi-handoffs').textContent = fmtInt(actionableHandoffs.length) + ' actionable' + (watchOnlyCount > 0 ? ' (' + fmtInt(watchOnlyCount) + ' watch-only)' : '');
+  document.getElementById('cnt-handoffs').textContent = actionableHandoffs.length;
   document.getElementById('cnt-sessions').textContent = sessions.length;
   document.getElementById('cnt-finops').textContent = finops.length;
   document.getElementById('cnt-context').textContent = audits.length;
   document.getElementById('cnt-alerts').textContent = conflicts.length + drifts.length;
   document.getElementById('ov-more-sessions').textContent = 'View all ' + sessions.length + ' \u2192';
 
-  const tips = buildRecommendations(data, currentHandoffs);
+  const tips = buildRecommendations(data, actionableHandoffs);
 
   // Overview (1-screen compact)
   renderOverviewSessions(sessions.slice(0, 6));
@@ -750,26 +845,25 @@ function renderHandoffs(rows) {
     '<th class="num" title="Cumulative session spend">Spend</th>' +
     '<th class="num" title="Counterfactual USD saved if handed off at 200k">Est. Savings</th>' +
     '<th class="num" title="Max tokens the fresh session can re-read while still saving money">Re-read Budget</th>' +
-    '<th>Why &amp; Next Action</th>' +
-    '<th>Action</th>' +
+    '<th>Diagnosis &amp; Next Action</th>' +
+    '<th>Tailored Prompt</th>' +
     '</tr></thead><tbody>';
   rows.forEach((r, idx) => {
-    const brkText = Number(r.reread_breakeven_tokens) > 0
+    const diag = classifyHandoff(r);
+    const brkText = Number(r.reread_breakeven_tokens) > 0 && Number(r.estimated_savings_usd) > 0
       ? fmtInt(r.reread_breakeven_tokens) + ' tok'
       : '\u2014';
-    const clearWhy = Number(r.context_tokens) >= 200000
-      ? 'Context hit ' + fmtInt(r.context_tokens) + ' tok (>= 200k). Close &amp; resume in a new chat with a ~3k-token summary to avoid full cache rewrites.'
-      : 'Heavy context (' + fmtInt(r.context_tokens) + ' tok) with ' + fmtPct(r.cache_pct) + ' cache hit. Hand off to a clean session to stop uncached input overhead.';
-    html += '<tr id="' + esc(rowDomId(r.session_id)) + '">' +
+    const diagBadge = '<span class="badge ' + diag.badgeClass + '" style="margin-right:6px">' + esc(diag.badge) + '</span>';
+    html += '<tr id="' + esc(rowDomId(r.session_id)) + '"' + (diag.actionable ? '' : ' style="opacity:0.72"') + '>' +
       '<td class="title-cell"><strong>' + esc(r.project_name) + '</strong><br/><span style="color:var(--muted);font-size:11.5px" title="' + esc(r.title) + '">' + esc(r.title) + '</span></td>' +
       '<td><span class="badge">' + esc(r.provider) + '</span></td>' +
       '<td class="num"><strong>' + fmtInt(r.context_tokens) + '</strong></td>' +
       '<td class="num">' + fmtPct(r.cache_pct) + '</td>' +
       '<td class="num">' + fmtUSD(r.cost_usd) + '</td>' +
-      '<td class="num" style="color:var(--green);font-weight:700">' + fmtUSD(r.estimated_savings_usd) + '</td>' +
+      '<td class="num">' + fmtSavingsCell(r.estimated_savings_usd) + '</td>' +
       '<td class="num" title="Fresh session stays net-positive as long as it re-reads fewer tokens than this budget">' + brkText + '</td>' +
-      '<td class="reason-cell">' + clearWhy + '</td>' +
-      '<td><button class="mini" onclick="copyHandoffPrompt(' + idx + ', this)" title="Copy a ready-to-paste prompt to summarize this session into ~3k tokens">Copy Handoff Prompt</button></td>' +
+      '<td class="reason-cell">' + diagBadge + esc(diag.why) + '</td>' +
+      '<td><button class="mini" onclick="copyHandoffPrompt(' + idx + ', this)" title="Copy a prompt tailored to this session\'s diagnosis">' + esc(diag.btnLabel) + '</button></td>' +
       '</tr>';
   });
   html += '</tbody></table>';
@@ -778,9 +872,11 @@ function renderHandoffs(rows) {
 
 function handoffBadgeHTML(r, shortLabel) {
   if (Number(r.handoff_rec) > 0) {
-    const label = shortLabel ? 'Handoff \u2197' : 'Advised \u2197';
-    return '<button type="button" class="badge amber badge-link" data-jump="' + esc(r.session_id) +
-      '" onclick="jumpToHandoff(this.dataset.jump)" title="Jump to this session\'s handoff recommendation &amp; prompt">' + label + '</button>';
+    const diag = classifyHandoff(r);
+    const label = diag.actionable ? (diag.badge + ' \u2197') : (shortLabel ? 'Watch' : 'No ROI Yet');
+    const cls = diag.badgeClass ? (diag.badgeClass + ' badge-link') : 'badge-link';
+    return '<button type="button" class="badge ' + cls + '" data-jump="' + esc(r.session_id) +
+      '" onclick="jumpToHandoff(this.dataset.jump)" title="' + esc(diag.why) + '">' + esc(label) + '</button>';
   }
   return '<span class="badge green">' + (shortLabel ? 'OK' : 'Healthy') + '</span>';
 }
@@ -805,7 +901,7 @@ function renderOverviewSessions(rows) {
       '<td class="num">' + fmtInt(r.context_tokens) + '</td>' +
       '<td class="num">' + fmtPct(r.cache_pct) + '</td>' +
       '<td class="num">' + fmtUSD(r.cost_usd) + '</td>' +
-      '<td class="num" style="color:var(--green)">' + fmtUSD(r.est_savings_usd) + '</td>' +
+      '<td class="num">' + fmtSavingsCell(r.est_savings_usd) + '</td>' +
       '<td>' + handoffBadgeHTML(r, true) + '</td>' +
       '</tr>';
   }
@@ -849,7 +945,7 @@ function renderFullSessions() {
       '<td class="num">' + fmtInt(r.context_tokens) + '</td>' +
       '<td class="num">' + fmtPct(r.cache_pct) + '</td>' +
       '<td class="num">' + fmtUSD(r.cost_usd) + '</td>' +
-      '<td class="num" style="color:var(--green)">' + fmtUSD(r.est_savings_usd) + '</td>' +
+      '<td class="num">' + fmtSavingsCell(r.est_savings_usd) + '</td>' +
       '<td>' + handoffBadgeHTML(r, false) + '</td>' +
       '</tr>';
   }

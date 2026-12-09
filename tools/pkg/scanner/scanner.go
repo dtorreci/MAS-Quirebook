@@ -853,8 +853,22 @@ func SimulateHandoff(turns []TurnUsage, handoffPromptTokens, threshold int) Hand
 		return HandoffSimulation{}
 	}
 
+	// A fresh handoff session only carries the fixed system/project prompt (capped at threshold/4),
+	// never an already-bloated resumed first turn that would trigger runaway per-turn handoffs.
 	base := turns[0].ContextTokens
+	for _, t := range turns {
+		if t.ContextTokens > 0 && t.ContextTokens < base {
+			base = t.ContextTokens
+		}
+	}
+	maxBase := threshold / 4
+	if base > maxBase {
+		base = maxBase
+	}
 	start := base + handoffPromptTokens
+	if start >= threshold/2 {
+		start = threshold / 2
+	}
 	offset := 0
 	var actual, counter, summaries, writes, rereadWeight float64
 	handoffs := 0
