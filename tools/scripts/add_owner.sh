@@ -6,7 +6,11 @@ set -euo pipefail
 
 OWNER_ID="${1:-}"
 DISPLAY_NAME="${2:-$OWNER_ID}"
-OWNERS_FILE="${3:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/owners.json}"
+DEFAULT_OWNERS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/owners.json"
+if [[ -f "${HOME}/.config/quirebook-gateway/owners.json" ]]; then
+  DEFAULT_OWNERS="${HOME}/.config/quirebook-gateway/owners.json"
+fi
+OWNERS_FILE="${3:-${DEFAULT_OWNERS}}"
 
 if [[ -z "${OWNER_ID}" ]]; then
   echo "Usage: $0 <owner_id> [display_name] [owners_json_path]" >&2
@@ -30,13 +34,14 @@ data = {"owners": []}
 if os.path.exists(path):
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
+existing = next((o for o in data.get("owners", []) if o.get("owner_id") == owner_id), None)
 owners = [o for o in data.get("owners", []) if o.get("owner_id") != owner_id]
 owners.append({
     "owner_id": owner_id,
     "display_name": display_name,
     "token_sha256": digest,
-    "alias_author_ids": [],
-    "alias_audit_groups": [],
+    "alias_author_ids": (existing or {}).get("alias_author_ids", []),
+    "alias_audit_groups": (existing or {}).get("alias_audit_groups", []),
 })
 data["owners"] = owners
 os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
