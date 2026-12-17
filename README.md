@@ -392,3 +392,13 @@ Then open `https://quirebook.your-domain.example` in your browser and sign in wi
   ```
 
 See [`tools/README.md`](tools/README.md) for full configuration flags and deployment details.
+
+---
+
+## License
+
+Required Notice: Copyright (c) 2026 dtorreci (https://github.com/dtorreci)
+
+This project is licensed under the **PolyForm Noncommercial License 1.0.0** — see [LICENSE](LICENSE) or <https://polyformproject.org/licenses/noncommercial/1.0.0>.
+
+For commercial licenses or permissions outside the noncommercial scope, please contact **dtorreci** via GitHub (<https://github.com/dtorreci>).
